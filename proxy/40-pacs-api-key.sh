@@ -5,9 +5,12 @@ set -eu
 
 target="${1:-/etc/nginx/pacs_api_key.inc}"
 
+# Cada cliente usa su propia clave. Sin PACS_API_KEY se usa un texto genérico
+# y el PACS rechazará las peticiones hasta configurar la clave del cliente.
+PLACEHOLDER="API_KEY_DEL_CLIENTE"
 if [ -z "${PACS_API_KEY:-}" ]; then
-  echo "Falta la variable de entorno PACS_API_KEY (clave del PACS)." >&2
-  exit 1
+  echo "Aviso: PACS_API_KEY no está definida; se usa el texto genérico $PLACEHOLDER." >&2
+  PACS_API_KEY="$PLACEHOLDER"
 fi
 
 # Solo caracteres seguros para no romper (ni inyectar) la configuración de Nginx.

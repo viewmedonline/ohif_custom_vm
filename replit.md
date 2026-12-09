@@ -8,8 +8,8 @@ Nginx en el puerto 8080, espera su respuesta y luego arranca el visor en el puer
 Flujo de peticiones: navegador → `/pacs` en el mismo origen del visor →
 proxy Nginx → PACS de desarrollo `https://pacs.viewmed-services.com`
 (`/pacs-interfaz/api/external/dicomweb`). El proxy reescribe la ruta, añade la
-cabecera `X-API-Key` (tomada del secreto `PACS_API_KEY`, nunca de un archivo
-versionado) y reescribe en las respuestas JSON la ruta del PACS a
+cabecera `X-API-Key` (tomada de `PACS_API_KEY`, distinta para cada cliente; sin
+ella se envía el texto genérico `API_KEY_DEL_CLIENTE`) y reescribe en las respuestas JSON la ruta del PACS a
 `/pacs/aets/VIEWMED/rs`. La configuración del visor está en
 `platform/app/public/config/viewmed.js`; el proxy y sus reglas de caché están en
 `proxy/nginx.conf`, y la conexión común al PACS en `proxy/dicomweb_upstream.inc`

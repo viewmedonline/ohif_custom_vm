@@ -26,10 +26,11 @@
 
 ### 2. Ejecutar localmente
 
-El proxy necesita la clave del PACS en la variable de entorno `PACS_API_KEY`.
-La clave no se guarda en el repositorio ni en la imagen: defínela en el entorno
-o en un archivo `.env` junto a `docker-compose.yml` (ya está en `.gitignore`).
-Sin ella, el contenedor del proxy no arranca.
+Cada cliente usa su propia clave del PACS, que se pasa en la variable de entorno
+`PACS_API_KEY`. La clave no se guarda en el repositorio ni en la imagen: defínela
+en el entorno o en un archivo `.env` junto a `docker-compose.yml` (ya está en
+`.gitignore`). Sin ella, el proxy arranca con el texto genérico
+`API_KEY_DEL_CLIENTE` y el PACS rechazará las peticiones.
 
 ```bash
 echo 'PACS_API_KEY=<clave del PACS>' > .env
