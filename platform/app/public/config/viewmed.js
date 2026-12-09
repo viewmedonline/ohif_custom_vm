@@ -29,7 +29,7 @@ window.config = {
           className: 'inline-flex items-center',
         },
         React.createElement('img', {
-          src: './logo.png',
+          src: '/logo.png',
           alt: 'ViewMed',
           style: { height: '32px', width: 'auto' },
         })
@@ -41,7 +41,7 @@ window.config = {
   // Optimizaciones de rendimiento — balanceadas para proxy con cache
   // ============================================================
   //
-  // El proxy nginx cachea frames y metadata, pero saturarlo con
+  // El proxy nginx cachea solo frames, pero saturarlo con
   // requests excesivos degrada la experiencia para todos los usuarios.
   // Estos valores priorizan la fluidez percibida sobre el throughput bruto.
   // ============================================================
@@ -96,10 +96,10 @@ window.config = {
       configuration: {
         friendlyName: 'VIEWMED PACS',
         name: 'VIEWMED',
-        // Usar el proxy nginx en localhost:8080
-        wadoUriRoot: 'http://localhost:8080/pacs/aets/VIEWMED/wado',
-        qidoRoot: 'http://localhost:8080/pacs/aets/VIEWMED/rs',
-        wadoRoot: 'http://localhost:8080/pacs/aets/VIEWMED/rs',
+        // Mismo origen: el servidor del visor reenvía /pacs al proxy nginx.
+        wadoUriRoot: '/pacs/aets/VIEWMED/wado',
+        qidoRoot: '/pacs/aets/VIEWMED/rs',
+        wadoRoot: '/pacs/aets/VIEWMED/rs',
         qidoSupportsIncludeField: true,
         imageRendering: 'wadors',
         thumbnailRendering: 'wadors',
@@ -108,6 +108,15 @@ window.config = {
         dicomUploadEnabled: true,
         // No pedir singlepart — el PACS sirve multipart y el proxy lo cachea bien
         omitQuotationForMultipartRequest: true,
+        // El PACS devuelve BulkDataURI absolutas con su propio host (tras la
+        // reescritura del proxy: https://pacs.viewmed-services.com/pacs/...),
+        // p. ej. el documento de un PDF DICOM. Se envían por el proxy del mismo
+        // origen en lugar de pedirlas directamente al PACS.
+        bulkDataURI: {
+          enabled: true,
+          startsWith: 'https://pacs.viewmed-services.com/pacs/',
+          prefixWith: '/pacs/',
+        },
       },
     },
     {

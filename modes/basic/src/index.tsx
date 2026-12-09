@@ -152,13 +152,11 @@ export function onModeEnter({
     toolbarService.updateSection(key, section);
   }
 
-  if (!this.enableSegmentationEdit) {
-    customizationService.setCustomizations({
-      'panelSegmentation.disableEditing': {
-        $set: true,
-      },
-    });
-  }
+  customizationService.setCustomizations({
+    'panelSegmentation.disableEditing': {
+      $set: !this.enableSegmentationEdit,
+    },
+  });
 
   // // ActivatePanel event trigger for when a segmentation or measurement is added.
   // // Do not force activation so as to respect the state the user may have left the UI in.
@@ -218,7 +216,8 @@ export const toolbarSections = {
     'MeasurementTools',
     'Zoom',
     'Pan',
-    'TrackballRotate',
+    'rotate-right',
+    'Magnify',
     'WindowLevel',
     'Capture',
     'Layout',
@@ -260,7 +259,7 @@ export const toolbarSections = {
 
   MoreTools: [
     'Reset',
-    'rotate-right',
+    'TrackballRotate',
     'flipHorizontal',
     'ImageSliceSync',
     'ReferenceLines',
@@ -271,7 +270,6 @@ export const toolbarSections = {
     'Cine',
     'Angle',
     'CobbAngle',
-    'Magnify',
     'CalibrationLine',
     'TagBrowser',
     'AdvancedMagnify',

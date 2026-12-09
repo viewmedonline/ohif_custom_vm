@@ -149,23 +149,33 @@ function ViewerViewportGrid(props: withAppTypes) {
     }
   }, [viewportGridService, generateLayoutHash]);
 
-  const onDropHandler = (viewportId, { displaySetInstanceUID }) => {
+  const onDropHandler = async (viewportId, { displaySetInstanceUID }) => {
     const { viewportGridService } = servicesManager.services;
-    const customOnDropHandler = customizationService.getCustomization('customOnDropHandler');
-    const dropHandlerPromise = customOnDropHandler({
-      ...props,
-      viewportId,
-      displaySetInstanceUID,
-      appConfig,
-    });
-    dropHandlerPromise.then(({ handled }) => {
+    try {
+      const customOnDropHandler = customizationService.getCustomization('customOnDropHandler');
+      const { handled } = await customOnDropHandler({
+        ...props,
+        viewportId,
+        displaySetInstanceUID,
+        appConfig,
+      });
       if (!handled) {
         const updatedViewports = _getUpdatedViewports(viewportId, displaySetInstanceUID);
-
-        commandsManager.run('setDisplaySetsForViewports', { viewportsToUpdate: updatedViewports });
+        if (updatedViewports.length) {
+          await commandsManager.run('setDisplaySetsForViewports', { viewportsToUpdate: updatedViewports });
+        }
       }
-    });
-    viewportGridService.publishViewportOnDropHandled({ displaySetInstanceUID });
+    } catch (error) {
+      console.warn('Error adding a series to the viewport:', error);
+      uiNotificationService.show({
+        title: 'No se pudo abrir la serie',
+        message: 'No se pudo colocar la serie en el visor. Inténtalo de nuevo.',
+        type: 'error',
+        duration: 6000,
+      });
+    } finally {
+      viewportGridService.publishViewportOnDropHandled({ displaySetInstanceUID });
+    }
   };
 
   const getViewportPanes = useCallback(() => {

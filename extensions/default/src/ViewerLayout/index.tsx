@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
 
 import { InvestigationalUseDialog } from '@ohif/ui-next';
@@ -8,6 +8,8 @@ import ViewerHeader from './ViewerHeader';
 import SidePanelWithServices from '../Components/SidePanelWithServices';
 import { Onboarding, ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@ohif/ui-next';
 import useResizablePanels from './ResizablePanelsHook';
+import { DentalProvider, DentalGeneralGuard } from './dental/DentalContext';
+import DentalWorkspace from './dental/DentalWorkspace';
 
 const resizableHandleClassName = 'mt-[1px] bg-background';
 
@@ -43,6 +45,30 @@ function ViewerLayout({
   const [hasLeftPanels, setHasLeftPanels] = useState(hasPanels('left'));
   const [leftPanelClosedState, setLeftPanelClosed] = useState(leftPanelClosed);
   const [rightPanelClosedState, setRightPanelClosed] = useState(rightPanelClosed);
+  const viewportGridRef = useRef<HTMLDivElement>(null);
+  const [toolbarStartX, setToolbarStartX] = useState<number>();
+
+  useLayoutEffect(() => {
+    const grid = viewportGridRef.current;
+    if (!grid) {
+      return;
+    }
+
+    // Track the actual viewport edge: the study browser can be collapsed or resized.
+    const syncToolbar = () => {
+      const next = Math.round(grid.getBoundingClientRect().left);
+      setToolbarStartX(previous => previous === next ? previous : next);
+    };
+    const observer = new ResizeObserver(syncToolbar);
+    observer.observe(grid);
+    window.addEventListener('resize', syncToolbar);
+    syncToolbar();
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', syncToolbar);
+    };
+  }, []);
 
   const [
     leftPanelProps,
@@ -150,18 +176,18 @@ function ViewerLayout({
   const viewportComponents = viewports.map(getViewportComponentData);
 
   return (
-    <div>
+    <DentalProvider><div className="flex h-screen flex-col overflow-hidden">
       <ViewerHeader
         hotkeysManager={hotkeysManager}
         extensionManager={extensionManager}
         servicesManager={servicesManager}
         appConfig={appConfig}
+        toolbarStartX={toolbarStartX}
       />
       <div
-        className="relative flex w-full flex-row flex-nowrap items-stretch overflow-hidden bg-background"
-        style={{ height: 'calc(100vh - 52px' }}
+        className="relative flex min-h-0 w-full flex-1 flex-row flex-nowrap items-stretch overflow-hidden bg-background"
       >
-        <React.Fragment>
+        <DentalGeneralGuard>
           {showLoadingIndicator && <LoadingIndicatorProgress className="h-full w-full bg-background" />}
           <ResizablePanelGroup {...resizablePanelGroupProps}>
             {/* LEFT SIDEPANELS */}
@@ -186,6 +212,8 @@ function ViewerLayout({
             <ResizablePanel {...resizableViewportGridPanelProps}>
               <div className="flex h-full flex-1 flex-col">
                 <div
+                  ref={viewportGridRef}
+                  data-viewmed-viewport-grid=""
                   className="relative flex h-full flex-1 items-center justify-center overflow-hidden bg-background"
                   onMouseEnter={handleMouseEnter}
                 >
@@ -215,11 +243,12 @@ function ViewerLayout({
               </>
             ) : null}
           </ResizablePanelGroup>
-        </React.Fragment>
+        </DentalGeneralGuard>
+        <DentalWorkspace servicesManager={servicesManager} extensionManager={extensionManager} hotkeysManager={hotkeysManager} />
       </div>
       <Onboarding tours={customizationService.getCustomization('ohif.tours')} />
       <InvestigationalUseDialog dialogConfiguration={appConfig?.investigationalUseDialog} />
-    </div>
+    </div></DentalProvider>
   );
 }
 

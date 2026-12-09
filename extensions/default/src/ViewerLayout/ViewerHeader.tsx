@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -9,15 +9,37 @@ import HeaderPatientInfo from './HeaderPatientInfo';
 import { PatientInfoVisibility } from './HeaderPatientInfo/HeaderPatientInfo';
 import { preserveQueryParameters } from '@ohif/app';
 import { Types } from '@ohif/core';
+import { useDental, ToothIcon } from './dental/DentalContext';
+import { dentalEligibility } from './dental/loader';
+import * as cornerstone from '@cornerstonejs/core';
+import { confirmLeavingDentalViewer } from './dental/state';
 
-function ViewerHeader({ appConfig }: withAppTypes<{ appConfig: AppTypes.Config }>) {
+function ViewerHeader({
+  appConfig,
+  toolbarStartX,
+}: withAppTypes<{ appConfig: AppTypes.Config; toolbarStartX?: number }>) {
   const { servicesManager, extensionManager, commandsManager } = useSystem();
   const { customizationService } = servicesManager.services;
+  const dental = useDental();
+  const [dentalGate, setDentalGate] = useState({ eligible: false, reason: 'Selecciona una serie volumétrica compatible.' });
+  useEffect(() => {
+    const { viewportGridService: grid, displaySetService: sets } = servicesManager.services;
+    const update = () => {
+      const id = grid.getActiveViewportId();
+      const uid = id && grid.getDisplaySetsUIDsForViewport(id)?.[0];
+      setDentalGate(dentalEligibility(uid ? sets.getDisplaySetByUID(uid) : undefined, cornerstone));
+    };
+    const subscriptions = [grid.EVENTS.ACTIVE_VIEWPORT_ID_CHANGED, grid.EVENTS.GRID_STATE_CHANGED,
+      grid.EVENTS.VIEWPORTS_READY].map(event => grid.subscribe(event, update));
+    update();
+    return () => subscriptions.forEach(s => s.unsubscribe());
+  }, [servicesManager]);
 
   const navigate = useNavigate();
   const location = useLocation();
 
   const onClickReturnButton = () => {
+    if (!confirmLeavingDentalViewer()) return;
     const { pathname } = location;
     const dataSourceIdx = pathname.indexOf('/', 1);
 
@@ -76,6 +98,7 @@ function ViewerHeader({ appConfig }: withAppTypes<{ appConfig: AppTypes.Config }
       title: t('Header:Logout'),
       icon: 'power-off',
       onClick: async () => {
+        if (!confirmLeavingDentalViewer()) return;
         navigate(`/logout?redirect_uri=${encodeURIComponent(window.location.href)}`);
       },
     });
@@ -87,6 +110,7 @@ function ViewerHeader({ appConfig }: withAppTypes<{ appConfig: AppTypes.Config }
       isReturnEnabled={!!appConfig.showStudyList}
       onClickReturnButton={onClickReturnButton}
       WhiteLabeling={appConfig.whiteLabeling}
+      toolbarStartX={toolbarStartX}
       Secondary={<Toolbar buttonSection="secondary" />}
       PatientInfo={
         appConfig.showPatientInfo !== PatientInfoVisibility.DISABLED && (
@@ -97,29 +121,51 @@ function ViewerHeader({ appConfig }: withAppTypes<{ appConfig: AppTypes.Config }
         )
       }
       UndoRedo={
-        <div className="text-primary flex cursor-pointer items-center">
+        <div className="text-primary flex items-center">
+          {dental && <button
+            type="button"
+            data-cy="dental-toggle"
+            aria-pressed={dental.open}
+            title={dental.open ? 'Volver al visor general' : dentalGate.reason || 'Abrir herramientas dentales para la serie seleccionada'}
+            disabled={!dental.open && !dentalGate.eligible}
+            className="mx-2 flex min-h-[40px] shrink-0 items-center gap-2 rounded-md border border-teal-400 bg-teal-900 px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300"
+            onClick={() => dental.setOpen(!dental.open)}
+          >
+            <ToothIcon />
+            <span>{dental.open ? 'Volver al visor general' : 'Visor odontológico'}</span>
+          </button>}
           <Button
             variant="ghost"
-            className="hover:bg-muted"
+            className="hover:bg-muted flex h-12 min-w-[52px] flex-col gap-0 px-1"
+            aria-label={t('UserPreferencesModal:Undo', { defaultValue: 'Undo' })}
             onClick={() => {
-              commandsManager.run('undo');
+              if (dental?.open) dental.undo?.();
+              else commandsManager.run('undo');
             }}
           >
-            <Icons.Undo className="" />
+            <Icons.Undo className="h-6 w-6" />
+            <span aria-hidden="true" className="text-[10px] leading-3">
+              {t('UserPreferencesModal:Undo', { defaultValue: 'Undo' })}
+            </span>
           </Button>
           <Button
             variant="ghost"
-            className="hover:bg-muted"
+            className="hover:bg-muted flex h-12 min-w-[52px] flex-col gap-0 px-1"
+            aria-label={t('UserPreferencesModal:Redo', { defaultValue: 'Redo' })}
             onClick={() => {
-              commandsManager.run('redo');
+              if (dental?.open) dental.redo?.();
+              else commandsManager.run('redo');
             }}
           >
-            <Icons.Redo className="" />
+            <Icons.Redo className="h-6 w-6" />
+            <span aria-hidden="true" className="text-[10px] leading-3">
+              {t('UserPreferencesModal:Redo', { defaultValue: 'Redo' })}
+            </span>
           </Button>
         </div>
       }
     >
-      <div className="relative flex justify-center gap-[4px]">
+      <div className="flex items-center gap-2" style={dental?.open ? { visibility: 'hidden', pointerEvents: 'none' } : undefined} aria-hidden={dental?.open || undefined}>
         <Toolbar buttonSection="primary" />
       </div>
     </Header>

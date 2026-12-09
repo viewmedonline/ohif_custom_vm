@@ -6,6 +6,7 @@ import {
   StackViewport,
   Types,
   getRenderingEngine,
+  getShouldUseCPURendering,
   utilities as csUtils,
   VolumeViewport,
   VolumeViewport3D,
@@ -249,6 +250,12 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
    * @param viewportId The ID of the viewport.
    */
   public storePresentation({ viewportId }) {
+    const viewport = this.getCornerstoneViewport(viewportId);
+    // A failed initial frame has no geometry/camera to persist. In particular
+    // CPU getCamera() is empty here; saving it would make Retry fail before load.
+    if (viewport instanceof StackViewport && !viewport.getImageData()) {
+      return null;
+    }
     const presentationIds = this.getPresentationIds(viewportId);
     const { syncGroupService } = this.servicesManager.services;
     const synchronizers = syncGroupService.getSynchronizersForViewport(viewportId);
@@ -327,10 +334,20 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
 
     const viewportInfo = this.viewportsById.get(viewportId);
 
+    const cpuCamera =
+      csViewport instanceof StackViewport && getShouldUseCPURendering()
+        ? csViewport.getCamera()
+        : undefined;
     return {
       viewportType: viewportInfo.getViewportType(),
       viewReference: csViewport instanceof VolumeViewport3D ? null : csViewport.getViewReference(),
       viewPresentation: csViewport.getViewPresentation({ pan: true, zoom: true }),
+      ...(cpuCamera && {
+        cpuCamera: {
+          focalPoint: [...cpuCamera.focalPoint] as Types.Point3,
+          parallelScale: cpuCamera.parallelScale,
+        },
+      }),
       viewportId,
     };
   }
@@ -399,14 +416,14 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     publicViewportOptions: PublicViewportOptions,
     publicDisplaySetOptions: DisplaySetOptions[],
     presentations?: Presentations
-  ): void {
+  ): Promise<void> {
     const renderingEngine = this.getRenderingEngine();
 
     // if not valid viewportData then return early
     if (viewportData.viewportType === csEnums.ViewportType.STACK) {
       // check if imageIds is valid
       if (!viewportData.data[0].imageIds?.length) {
-        return;
+        return Promise.reject(new Error('No images are available for this series'));
       }
     }
 
@@ -489,7 +506,7 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     // The broadcast event here ensures that listeners have a valid, up to date
     // viewport to access.  Doing it too early can result in exceptions or
     // invalid data.
-    displaySetPromise.then(() => {
+    return displaySetPromise.then(() => {
       this._broadcastEvent(this.EVENTS.VIEWPORT_DATA_CHANGED, {
         viewportData,
         viewportId,
@@ -1458,7 +1475,19 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
 
     const viewPresentation = positionPresentation?.viewPresentation;
     if (viewPresentation) {
-      viewport.setViewPresentation(viewPresentation);
+      if (
+        viewport instanceof StackViewport &&
+        getShouldUseCPURendering() &&
+        positionPresentation.cpuCamera
+      ) {
+        // Cornerstone's CPU setPan interprets a pixel translation as an absolute
+        // world focal point. Even restoring pan [0, 0] therefore moves a centered
+        // CT offscreen. Restore its actual camera instead, preserving user pan/zoom.
+        viewport.setViewPresentation({ ...viewPresentation, pan: undefined });
+        viewport.setCamera(positionPresentation.cpuCamera);
+      } else {
+        viewport.setViewPresentation(viewPresentation);
+      }
     }
   }
 

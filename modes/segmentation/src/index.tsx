@@ -19,6 +19,8 @@ function modeFactory({ modeConfiguration }) {
      * user to select the mode.
      */
     displayName: 'Segmentation',
+    // Keep existing bookmarks working, but offer only the unified viewer in the worklist.
+    hide: true,
     /**
      * Runs when the Mode Route is mounted to the DOM. Usually used to initialize
      * Services and other resources.

@@ -87,18 +87,23 @@ ToolButtonListDefault.displayName = 'ToolButtonListDefault';
 interface ToolButtonListDropDownProps {
   children: React.ReactNode;
   className?: string;
+  showLabel?: boolean;
+  label?: string;
 }
 
 const ToolButtonListDropDown = React.forwardRef<HTMLDivElement, ToolButtonListDropDownProps>(
-  ({ children, className, ...props }, ref) => (
+  ({ children, className, showLabel = false, label, ...props }, ref) => (
     <DropdownMenu {...props}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
+          aria-label={label}
           className={cn(
             'text-foreground/80 hover:bg-background hover:text-highlight border-primary',
-            'inline-flex h-10 w-5 items-center justify-center',
+            showLabel
+              ? 'inline-flex h-14 w-5 items-start justify-center pt-2'
+              : 'inline-flex h-10 w-5 items-center justify-center',
             '!rounded-tr-lg !rounded-br-lg !rounded-tl-none !rounded-bl-none',
             'bg-transparent',
             className
