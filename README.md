@@ -247,8 +247,10 @@ Docs][deployment-docs]
 ## Developing with VIEWMED Proxy
 
 This project includes a caching nginx proxy that proxies to the development PACS
-(`https://pacs.viewmed-services.com/dcm4chee-arc/`). The proxy caches DICOM frames and metadata to
-significantly reduce load times — similar to MedDream's behavior.
+(`https://pacs.viewmed-services.com/dcm4chee-arc/`). The proxy caches DICOM
+image frames (not studies or metadata) to reduce image load times, similar to
+MedDream's behavior. The PACS sends `Cache-Control: no-cache`; the proxy
+overrides this header **only for frames**.
 
 Both the proxy and viewer must run together. The browser uses same-origin
 `/pacs/...` URLs; the viewer server forwards them to nginx, which retrieves
@@ -274,15 +276,16 @@ container. The `nginx-cache` volume preserves cached images across restarts.
 
 Check `http://localhost:8080/health` for proxy liveness. Then request
 `http://localhost:3000/pacs/aets/VIEWMED/rs/studies?limit=1` to check the
-complete chain. Repeated successful responses should have `X-Cache-Status:
-HIT` (after the initial `MISS`). Do not expose patient data through a public
+complete chain. Study queries are not cached; repeated image-frame requests
+should have `X-Cache-Status: HIT` after the initial `MISS`. Do not expose
+patient data through a public
 preview without access controls.
 
 ### Monitoring Cache Performance
 
 ```bash
 # Watch nginx access logs with cache status
-docker compose logs -f proxy
+docker compose logs -f nginx-proxy
 
 # Check cache size on disk
 docker exec nginx-proxy du -sh /var/cache/nginx/
@@ -291,12 +294,7 @@ docker exec nginx-proxy du -sh /var/cache/nginx/
 ### Stopping
 
 ```bash
-# Stop OHIF dev server (Ctrl+C)
-
-# Stop the proxy
-docker compose stop proxy
-
-# Stop and remove containers
+# Stop and remove both containers
 docker compose down
 ```
 
@@ -305,43 +303,40 @@ docker compose down
 If you modify `proxy/nginx.conf` or `proxy/Dockerfile`:
 
 ```bash
-docker compose up -d --build proxy
+docker compose up -d --build nginx-proxy
 ```
 
 ### Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| Proxy returns 502 | Check `docker compose logs proxy` — PACS may be unreachable |
+| Proxy returns 502 | Check `docker compose logs nginx-proxy` — PACS may be unreachable |
 | Images fail to load | Verify proxy is running: `curl http://localhost:8080/health` |
-| CORS errors | Ensure OHIF points to `http://localhost:8080` (not direct PACS URL) |
-| Cache not hitting | First access always misses; reload the same study to see HITs |
-| Port 8080 in use | Change the port in `docker-compose.yml` and update `wadoUriRoot`/`qidoRoot`/`wadoRoot` in `config/viewmed.js` |
+| CORS errors | Ensure OHIF uses same-origin `/pacs/` (not the direct PACS URL) |
+| Cache not hitting | Only frames are cached. The first frame request misses; repeat the exact frame URL and `Accept` header to see a HIT |
+| Port 8080 in use | Change the published port in `docker-compose.yml`; the viewer container still reaches the proxy internally |
 
 ### Architecture
 
 ```
-Browser (localhost:3000)
-  └── OHIF Dev Server
-        └── DICOMweb requests → http://localhost:8080/pacs/...
-              └── Nginx Proxy (cache + HTTPS → developer.viewmedonline.com)
-                    └── VIEWMED PACS (dcm4chee-arc)
+Browser (viewer origin)
+  └── OHIF viewer /pacs/...
+        └── Nginx proxy (caches only frames)
+              └── HTTPS → pacs.viewmed-services.com/dcm4chee-arc/...
 ```
 
-Cache zones:
-- **metadata** (500MB, 30min TTL) — study/series metadata JSON
-- **dicom** (5GB, 1d TTL) — DICOM image frames
-- **studies** (50MB, 5min TTL) — study list queries
+Only the **dicom** cache zone stores image frames (up to one day).
+Metadata and study lists always come from the PACS.
 
 ### Quick Reference
 
 | Command | Purpose |
 |---------|---------|
-| `docker compose up -d proxy` | Start the caching proxy |
-| `APP_CONFIG=config/viewmed.js yarn dev` | Start OHIF dev server with proxy config |
+| `docker compose up --build` | Start the viewer and proxy together |
+| `bash .scripts/dev-replit.sh` | Start the viewer and proxy on Replit |
 | `curl http://localhost:8080/health` | Verify proxy health |
-| `docker compose logs -f proxy` | Monitor cache hits/misses |
-| `docker compose up -d --build proxy` | Rebuild proxy after config changes |
+| `docker compose logs -f nginx-proxy` | Monitor cache hits/misses |
+| `docker compose up -d --build nginx-proxy` | Rebuild proxy after config changes |
 | `docker compose down` | Stop and remove all containers |
 
 ## Project

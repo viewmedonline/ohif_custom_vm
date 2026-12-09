@@ -1867,7 +1867,7 @@ function commandsModule({
         });
       });
 
-      viewportGridService.setDisplaySetsForViewports(viewportsToUpdate);
+      return viewportGridService.setDisplaySetsForViewports(viewportsToUpdate);
     },
     undo: () => {
       DefaultHistoryMemo.undo();
@@ -1968,7 +1968,12 @@ function commandsModule({
       });
     },
     _handlePreviewAction: action => {
-      const { viewport } = _getActiveViewportEnabledElement();
+      // The active viewport may be a non-Cornerstone viewport (e.g. DICOM PDF
+      // or video); there is no labelmap preview to accept/reject there.
+      const viewport = _getActiveViewportEnabledElement()?.viewport;
+      if (!viewport) {
+        return;
+      }
       const previewTools = getPreviewTools({ toolGroupService });
 
       previewTools.forEach(tool => {

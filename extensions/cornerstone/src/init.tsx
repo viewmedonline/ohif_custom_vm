@@ -68,8 +68,12 @@ export default async function init({
     peerImport: appConfig.peerImport,
   });
 
-  // For debugging e2e tests that are failing on CI
-  cornerstone.setUseCPURendering(Boolean(appConfig.useCPURendering));
+  // Preserve Cornerstone's detected CPU fallback when no override was supplied.
+  // Coercing undefined to false here re-enabled WebGL even when init found no
+  // usable context, causing VTK to fail instead of displaying stack images.
+  if (typeof appConfig.useCPURendering === 'boolean') {
+    cornerstone.setUseCPURendering(appConfig.useCPURendering);
+  }
 
   cornerstone.setConfiguration({
     ...cornerstone.getConfiguration(),

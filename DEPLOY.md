@@ -9,7 +9,9 @@
 ├── Dockerfile                  # Build de OHIF (existente)
 ├── proxy/
 │   ├── Dockerfile             # Build del proxy Nginx
-│   └── nginx.conf             # Configuración del proxy
+│   ├── nginx.conf             # Configuración del proxy
+│   ├── dicomweb_upstream.inc  # Conexión al PACS (ruta DICOMweb), incluida por nginx.conf
+│   └── 40-pacs-api-key.sh     # Genera la cabecera X-API-Key desde PACS_API_KEY al arrancar
 └── platform/app/public/config/
     └── viewmed.js             # ⚡ Configuración única y estable
 ```
@@ -24,9 +26,17 @@
 
 ### 2. Ejecutar localmente
 
+El proxy necesita la clave del PACS en la variable de entorno `PACS_API_KEY`.
+La clave no se guarda en el repositorio ni en la imagen: defínela en el entorno
+o en un archivo `.env` junto a `docker-compose.yml` (ya está en `.gitignore`).
+Sin ella, el contenedor del proxy no arranca.
+
 ```bash
+echo 'PACS_API_KEY=<clave del PACS>' > .env
 docker-compose up -d
 ```
+
+Fuera de docker-compose: `docker run -e PACS_API_KEY=<clave> ... nginx-pacs-proxy:latest`.
 
 ### 3. Acceder
 

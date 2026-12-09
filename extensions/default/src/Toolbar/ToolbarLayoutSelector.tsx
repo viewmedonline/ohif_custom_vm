@@ -11,6 +11,7 @@ function ToolbarLayoutSelectorWithServices({
   servicesManager,
   rows = 3,
   columns = 4,
+  showLabel = false,
   ...props
 }) {
   const { customizationService } = servicesManager.services;
@@ -137,7 +138,7 @@ function ToolbarLayoutSelectorWithServices({
         onSelectionChange={handleSelectionChange}
         {...props}
       >
-        <LayoutSelector.Trigger tooltip={t('Change layout')} />
+        <LayoutSelector.Trigger tooltip={t('Change layout')} showLabel={showLabel} />
         <LayoutSelector.Content>
           {/* Left side - Presets */}
           {(commonPresets.length > 0 || advancedPresets.length > 0) && (

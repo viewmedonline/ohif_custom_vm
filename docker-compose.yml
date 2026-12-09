@@ -36,9 +36,13 @@ services:
     networks:
       - ohif-network
     restart: unless-stopped
+    environment:
+      # Clave del PACS: defínela en el entorno o en un archivo .env (no versionado).
+      - PACS_API_KEY=${PACS_API_KEY:?Define PACS_API_KEY con la clave del PACS}
     volumes:
       # Edita proxy/nginx.conf (upstream HTTPS / Host / SNI) sin reconstruir la imagen
       - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./proxy/dicomweb_upstream.inc:/etc/nginx/dicomweb_upstream.inc:ro
       - nginx-cache:/var/cache/nginx
     # Aumentar límites para archivos DICOM grandes
     ulimits:

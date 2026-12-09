@@ -8,9 +8,11 @@ import {
   ToolButtonListDivider,
 } from '@ohif/ui-next';
 import { useToolbar } from '@ohif/core/src';
+import { useTranslation } from 'react-i18next';
 
 interface ToolButtonListWrapperProps {
   buttonSection: string;
+  showLabel?: boolean;
   onInteraction?: (details: { itemId: string; commands?: Record<string, unknown> }) => void;
   id: string;
 }
@@ -21,7 +23,8 @@ interface ToolButtonListWrapperProps {
  * @returns Component
  * // test
  */
-export default function ToolButtonListWrapper({ buttonSection, id }: ToolButtonListWrapperProps) {
+export default function ToolButtonListWrapper({ buttonSection, id, showLabel }: ToolButtonListWrapperProps) {
+  const { t } = useTranslation();
   const { onInteraction, toolbarButtons } = useToolbar({
     buttonSection,
   });
@@ -46,6 +49,7 @@ export default function ToolButtonListWrapper({ buttonSection, id }: ToolButtonL
         >
           <ToolButton
             {...primary}
+            showLabel={showLabel}
             onInteraction={({ itemId }) =>
               onInteraction?.({ id, itemId, commands: primary.commands })
             }
@@ -55,7 +59,10 @@ export default function ToolButtonListWrapper({ buttonSection, id }: ToolButtonL
       </ToolButtonListDefault>
       <ToolButtonListDivider className={primary.isActive ? 'opacity-0' : 'opacity-100'} />
       <div data-cy={`${id}-split-button-secondary`}>
-        <ToolButtonListDropDown>
+        <ToolButtonListDropDown
+          showLabel={showLabel}
+          label={`${primary.label} — ${t('Header:Options')}`}
+        >
           {items.map(item => {
             return (
               <ToolButtonListItem

@@ -11,6 +11,8 @@ export type PositionPresentation = {
   viewReference: Types.ViewReference;
   // The position information has the zoom/pan and possibly other related information, but not LUT
   viewPresentation: Types.ViewPresentation;
+  // CPU stack pan is a pixel translation, not the GPU world-space pan contract.
+  cpuCamera?: Pick<Types.ICamera, 'focalPoint' | 'parallelScale'>;
   /**
    * Optionals
    */

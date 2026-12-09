@@ -57,6 +57,7 @@ export function Toolbar({ buttonSection = 'primary', viewportId, location }: Too
         // Enhanced props with state and actions - respecting viewport specificity
         const enhancedProps = {
           ...componentProps,
+          showLabel: buttonSection === 'primary' || buttonSection === 'secondary',
           isOpen: isItemOpen(id, viewportId),
           isLocked: isItemLocked(id, viewportId),
           onOpen: () => openItem(id, viewportId),

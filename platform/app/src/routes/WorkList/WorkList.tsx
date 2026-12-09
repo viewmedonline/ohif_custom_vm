@@ -455,7 +455,7 @@ function WorkList({
                       }
                       onClick={() => {}}
                       dataCY={`mode-${mode.routeName}-${studyInstanceUid}`}
-                      className={classnames({ 'bg-[#222d44]': !isValidMode })}
+                      className={classnames({ 'bg-bkg-full': !isValidMode })}
                     >
                       {mode.displayName}
                     </Button>

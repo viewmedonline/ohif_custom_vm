@@ -25,31 +25,31 @@ module.exports = {
       inherit: 'inherit',
 
       aqua: {
-        pale: '#7bb2ce',
+        pale: '#f3b3bb',
       },
 
       primary: {
-        light: '#5acce6',
-        main: '#0944b3',
-        dark: '#090c29',
-        active: '#348cfd',
+        light: '#f16c78',
+        main: '#d12a48',
+        dark: '#252227',
+        active: '#f16c78',
       },
       inputfield: {
-        main: '#3a3f99',
-        disabled: '#2b166b',
-        focus: '#5acce6',
-        placeholder: '#39383f',
+        main: '#38343a',
+        disabled: '#28262a',
+        focus: '#f16c78',
+        placeholder: '#827d83',
       },
 
       secondary: {
-        light: '#3a3f99',
-        main: '#2b166b',
-        dark: '#041c4a',
-        active: '#1f1f27',
+        light: '#474148',
+        main: '#353137',
+        dark: '#242126',
+        active: '#493136',
       },
 
       indigo: {
-        dark: '#0b1a42',
+        dark: '#242126',
       },
 
       common: {
@@ -57,21 +57,21 @@ module.exports = {
         light: '#a19fad',
         main: '#fff',
         dark: '#726f7e',
-        active: '#2c3074',
+        active: '#5b3940',
       },
       bkg: {
-        low: '#050615',
-        med: '#090C29',
-        full: '#041C4A',
+        low: '#171619',
+        med: '#242226',
+        full: '#302d32',
       },
       info: {
         primary: '#FFFFFF',
-        secondary: '#7BB2CE',
+        secondary: '#b8adb5',
       },
       actions: {
-        primary: '#348CFD',
-        highlight: '#5ACCE6',
-        hover: 'rgba(52, 140, 253, 0.2)',
+        primary: '#d12a48',
+        highlight: '#f16c78',
+        hover: 'rgba(209, 42, 72, 0.18)',
       },
       customgreen: {
         100: '#05D97C',
@@ -79,20 +79,20 @@ module.exports = {
       },
 
       customblue: {
-        10: '#0A163F',
-        20: '#0B1F54',
-        30: '#09286e',
-        40: '#0E307F',
-        50: '#0F3A94',
-        80: '#1454D4',
-        100: '#c4fdff',
-        200: '#38daff',
-        300: '#1D204D',
-        400: '#90A0C1',
+        10: '#242126',
+        20: '#302c31',
+        30: '#39343a',
+        40: '#453b43',
+        50: '#53343b',
+        80: '#d12a48',
+        100: '#ffe1e4',
+        200: '#f16c78',
+        300: '#353037',
+        400: '#a69ba4',
       },
 
       customgray: {
-        100: '#262943',
+        100: '#302d32',
       },
 
       gray: {
@@ -182,7 +182,7 @@ module.exports = {
         700: '#4c51bf',
         800: '#434190',
         900: '#3c366b',
-        dark: '#0b1a42',
+        dark: '#242126',
       },
       purple: {
         100: '#faf5ff',
@@ -237,7 +237,7 @@ module.exports = {
       xl: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
       '2xl': '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
       inner: 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.06)',
-      outline: '0 0 0 3px rgba(66, 153, 225, 0.5)',
+      outline: '0 0 0 3px rgba(241, 108, 120, 0.5)',
       none: 'none',
     },
     container: {},
