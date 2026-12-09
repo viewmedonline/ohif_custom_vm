@@ -5,3 +5,4 @@
 - [Preview proxy lifecycle](preview-proxy-lifecycle.md) — a workflow restart may leave this project's old proxy running; verify process ownership before freeing its port.
 - [Viewer regression parity](viewer-regression-parity.md) — local upload success does not establish DICOMweb or CPU/GPU parity; test series return with real pixel assertions.
 - [Dental geometry contract](dental-geometry-contract.md) — preserve general-mode lifecycle and do not apply planar measurement assumptions to curved panoramas.- [DICOM PDF bulkdata](dicom-pdf-bulkdata.md) — non-lazy DICOMweb path must attach bulkdata retrieval; PACS-host BulkDataURIs must go through /pacs.
+- [GitHub sync and PRs](github-sync.md) — PRs to develop; reset local develop after merge; no real PACS key or screenshots in the repo.
