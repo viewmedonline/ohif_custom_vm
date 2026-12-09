@@ -80,6 +80,9 @@ const OHIFCornerstoneViewport = React.memo(
 
     const [scrollbarHeight, setScrollbarHeight] = useState('100px');
     const [enabledVPElement, setEnabledVPElement] = useState(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [retryKey, setRetryKey] = useState(0);
+    const pendingImageId = useRef<string | null>(null);
     const elementRef = useRef() as React.MutableRefObject<HTMLDivElement>;
     const viewportRef = useViewportRef(viewportId);
 
@@ -266,7 +269,40 @@ const OHIFCornerstoneViewport = React.memo(
       };
     }, [viewportId]);
 
+    // GPU stack loaders report permanent frame failures via events rather than
+    // rejecting setStack. Observe only this viewport's requested frame, not
+    // background prefetch failures from other slices or series.
     useEffect(() => {
+      const element = elementRef.current;
+      const onImageRequested = ({ detail }) => {
+        pendingImageId.current = detail.imageId;
+      };
+      const onImageLoaded = ({ detail }) => {
+        if (detail.imageId === pendingImageId.current) {
+          pendingImageId.current = null;
+          setLoadError(null);
+        }
+      };
+      const onImageError = ({ detail }) => {
+        if (detail.imageId && detail.imageId === pendingImageId.current) {
+          setLoadError('No se pudo mostrar esta serie. Comprueba que las imágenes estén disponibles y vuelve a intentarlo.');
+        }
+      };
+      element.addEventListener(Enums.Events.PRE_STACK_NEW_IMAGE, onImageRequested);
+      element.addEventListener(Enums.Events.STACK_NEW_IMAGE, onImageLoaded);
+      eventTarget.addEventListener(Enums.Events.IMAGE_LOAD_ERROR, onImageError);
+      return () => {
+        pendingImageId.current = null;
+        element.removeEventListener(Enums.Events.PRE_STACK_NEW_IMAGE, onImageRequested);
+        element.removeEventListener(Enums.Events.STACK_NEW_IMAGE, onImageLoaded);
+        eventTarget.removeEventListener(Enums.Events.IMAGE_LOAD_ERROR, onImageError);
+      };
+    }, [viewportId]);
+
+    useEffect(() => {
+      let current = true;
+      pendingImageId.current = null;
+      setLoadError(null);
       // handle the default viewportType to be stack
       if (!viewportOptions.viewportType) {
         viewportOptions.viewportType = STACK;
@@ -279,6 +315,9 @@ const OHIFCornerstoneViewport = React.memo(
           dataSource,
           initialImageIndex
         );
+        if (!current) {
+          return;
+        }
 
         const presentations = getViewportPresentations(viewportId, viewportOptions);
 
@@ -292,7 +331,7 @@ const OHIFCornerstoneViewport = React.memo(
           viewportOptions.needsRerendering = false;
         }
 
-        cornerstoneViewportService.setViewportData(
+        await cornerstoneViewportService.setViewportData(
           viewportId,
           viewportData,
           viewportOptions,
@@ -303,8 +342,14 @@ const OHIFCornerstoneViewport = React.memo(
 
       loadViewportData().catch(error => {
         console.warn('Error loading viewport data:', error);
+        if (current) {
+          setLoadError('No se pudo mostrar esta serie. Comprueba que las imágenes estén disponibles y vuelve a intentarlo.');
+        }
       });
-    }, [viewportOptions, displaySets, dataSource]);
+      return () => {
+        current = false;
+      };
+    }, [viewportOptions, displaySets, dataSource, retryKey]);
 
     const Notification = customizationService.getCustomization('ui.notificationComponent');
 
@@ -341,6 +386,22 @@ const OHIFCornerstoneViewport = React.memo(
             servicesManager={servicesManager}
           />
         </div>
+        {loadError && (
+          <div
+            role="alert"
+            data-cy="viewport-load-error"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center text-sm text-white"
+          >
+            <span>{loadError}</span>
+            <button
+              type="button"
+              className="rounded border border-white/60 px-4 py-2 hover:bg-white/20"
+              onClick={() => setRetryKey(value => value + 1)}
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
         {/* top offset of 24px to account for ViewportActionCorners. */}
         <div className="absolute top-[24px] w-full">
           {viewportDialogState.viewportId === viewportId && (

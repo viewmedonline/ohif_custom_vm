@@ -1,5 +1,10 @@
 import i18n from 'i18next';
 import { id } from './id';
+import {
+  enableSegmentationTools,
+  segmentationSections,
+  withSegmentationButtons,
+} from './segmentationIntegration';
 import { initToolGroups, toolbarButtons, cornerstone,
   ohif,
   dicomsr,
@@ -29,7 +34,12 @@ export const longitudinalInstance = {
   props: {
     ...basicLayout.props,
     leftPanels: [tracked.thumbnailList],
-    rightPanels: [cornerstone.segmentation, tracked.measurements],
+    rightPanelClosed: false,
+    rightPanels: [
+      cornerstone.labelMapSegmentationPanel,
+      cornerstone.contourSegmentationPanel,
+      tracked.measurements,
+    ],
     viewports: [
       {
         namespace: tracked.viewport,
@@ -63,6 +73,22 @@ export const modeInstance = {
       longitudinalRoute
     ],
     extensions: extensionDependencies,
+    enableSegmentationEdit: true,
+    toolbarButtons: withSegmentationButtons(toolbarButtons),
+    toolbarSections: {
+      ...basicModeInstance.toolbarSections,
+      ...segmentationSections,
+    },
+    _segmentationSubscriptions: [] as Array<() => void>,
+    onModeEnter(context) {
+      basicModeInstance.onModeEnter.call(this, context);
+      this._segmentationSubscriptions = enableSegmentationTools(context);
+    },
+    onModeExit(context) {
+      this._segmentationSubscriptions.forEach(unsubscribe => unsubscribe());
+      this._segmentationSubscriptions = [];
+      basicModeInstance.onModeExit.call(this, context);
+    },
   };
 
 const mode = {

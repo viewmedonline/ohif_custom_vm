@@ -30,6 +30,7 @@ interface ToolButtonProps {
   id: string;
   icon?: string;
   label?: string;
+  showLabel?: boolean;
   tooltip?: string;
   size?: 'default' | 'small';
   isActive?: boolean;
@@ -46,6 +47,7 @@ function ToolButton(props: ToolButtonProps) {
     id,
     icon = 'MissingIcon',
     label,
+    showLabel = false,
     tooltip,
     size = 'default',
     disabled = false,
@@ -62,7 +64,7 @@ function ToolButton(props: ToolButtonProps) {
 
   const buttonClasses = cn(
     baseClasses,
-    buttonSizeClass,
+    showLabel ? 'h-14 min-w-[64px] max-w-[88px] flex-col gap-0.5 px-1 py-1' : buttonSizeClass,
     disabled ? disabledClasses : isActive ? activeClasses : defaultClasses,
     className
   );
@@ -102,8 +104,16 @@ function ToolButton(props: ToolButtonProps) {
             {children || (
               <Icons.ByName
                 name={icon}
-                className={iconClassName || iconSizeClass}
+                className={cn('shrink-0', iconClassName || iconSizeClass)}
               />
+            )}
+            {showLabel && label && (
+              <span
+                className="max-w-full text-center text-[10px] leading-[11px] break-words line-clamp-2"
+                aria-hidden="true"
+              >
+                {label}
+              </span>
             )}
           </Button>
         </span>

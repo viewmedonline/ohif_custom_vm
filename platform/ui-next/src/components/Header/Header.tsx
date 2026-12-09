@@ -1,5 +1,6 @@
 import React, { ReactNode } from 'react';
 import classNames from 'classnames';
+import { useTranslation } from 'react-i18next';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -31,6 +32,7 @@ interface HeaderProps {
   PatientInfo?: ReactNode;
   Secondary?: ReactNode;
   UndoRedo?: ReactNode;
+  toolbarStartX?: number;
 }
 
 function Header({
@@ -43,8 +45,14 @@ function Header({
   PatientInfo,
   UndoRedo,
   Secondary,
+  toolbarStartX,
   ...props
 }: HeaderProps): ReactNode {
+  const { t } = useTranslation();
+  const aligned = toolbarStartX !== undefined;
+  const stackOnDesktop = aligned && toolbarStartX < 200;
+  // NavBar has a four-pixel horizontal inset; the viewport edge is measured from the window.
+  const toolbarInset = Math.max(0, (toolbarStartX ?? 0) - 4);
   const onClickReturn = () => {
     if (isReturnEnabled && onClickReturnButton) {
       onClickReturnButton();
@@ -60,8 +68,14 @@ function Header({
         isSticky={isSticky}
         {...props}
       >
-        <div className="relative h-[48px] items-center">
-          <div className="absolute left-0 top-1/2 flex -translate-y-1/2 items-center">
+        <div className={classNames(
+          'relative flex min-h-[48px] flex-wrap items-center justify-between gap-x-2',
+          aligned && !stackOnDesktop && 'xl:justify-end'
+        )}>
+          <div className={classNames(
+            'flex h-12 shrink-0 items-center',
+            aligned && !stackOnDesktop && 'xl:absolute xl:left-0 xl:top-1/2 xl:-translate-y-1/2'
+          )}>
             <div
               className={classNames(
                 'mr-3 inline-flex items-center',
@@ -75,12 +89,23 @@ function Header({
                 {WhiteLabeling?.createLogoComponentFn?.(React, props) || <Icons.OHIFLogo />}
               </div>
             </div>
+            {Secondary && <div className="flex shrink-0 items-center">{Secondary}</div>}
           </div>
-          <div className="absolute top-1/2 left-[250px] h-8 -translate-y-1/2">{Secondary}</div>
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transform">
-            <div className="flex items-center justify-center space-x-2">{children}</div>
+          <div
+            data-cy="viewer-toolbar-scroll"
+            className={classNames(
+              'order-last min-w-0 overflow-x-auto overflow-y-hidden',
+              aligned ? !stackOnDesktop && 'xl:flex-1' : 'xl:w-auto xl:flex-1',
+              !stackOnDesktop && 'xl:order-none'
+            )}
+            style={aligned ? {
+              marginLeft: toolbarInset,
+              width: `calc(100% - ${toolbarInset}px)`,
+            } : undefined}
+          >
+            <div className="flex w-max min-h-14 items-center gap-2">{children}</div>
           </div>
-          <div className="absolute right-0 top-1/2 flex -translate-y-1/2 select-none items-center">
+          <div className="flex h-12 shrink-0 select-none items-center">
             {UndoRedo}
             <div className="border-muted mx-1.5 h-[25px] border-r"></div>
             {PatientInfo}
@@ -91,9 +116,13 @@ function Header({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="text-primary hover:bg-muted mt-2 h-full w-full"
+                    className="text-primary hover:bg-muted flex h-12 min-w-[52px] flex-col gap-0 px-1"
+                    aria-label={t('Header:Options')}
                   >
-                    <Icons.GearSettings />
+                    <Icons.GearSettings className="h-6 w-6" />
+                    <span aria-hidden="true" className="text-[10px] leading-3">
+                      {t('Header:Options')}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">

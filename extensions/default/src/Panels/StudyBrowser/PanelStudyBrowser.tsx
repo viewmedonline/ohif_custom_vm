@@ -90,9 +90,8 @@ function LoadingProgressIndicator({ displaySets }: { displaySets: any[] }) {
   if (!isLoading && totalFrames > 0) {
     return (
       <div
-        className="loading-complete-indicator"
+        className="loading-complete-indicator bg-primary-main"
         style={{
-          background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)', // OHIF blue tones
           color: 'white',
           padding: '8px 16px',
           margin: '8px',

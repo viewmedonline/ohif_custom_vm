@@ -195,7 +195,7 @@ const toolbarButtons: Button[] = [
     uiType: 'ohif.toolButton',
     props: {
       icon: 'tool-rotate-right',
-      label: i18n.t('Buttons:Rotate Right'),
+      label: i18n.t('Buttons:Rotate +90'),
       tooltip: i18n.t('Buttons:Rotate +90'),
       commands: 'rotateViewportCW',
       evaluate: [

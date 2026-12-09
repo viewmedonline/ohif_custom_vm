@@ -113,6 +113,7 @@ type TriggerProps = {
   tooltip?: string;
   disabled?: boolean;
   disabledText?: string;
+  showLabel?: boolean;
 };
 
 const Trigger = ({
@@ -121,6 +122,7 @@ const Trigger = ({
   tooltip = 'Change layout',
   disabled = false,
   disabledText,
+  showLabel = false,
 }: TriggerProps) => {
   const { isOpen } = useLayoutSelector();
 
@@ -129,7 +131,9 @@ const Trigger = ({
   const button = (
     <Button
       className={cn(
-        'inline-flex h-10 w-10 items-center justify-center !rounded-lg',
+        showLabel
+          ? 'inline-flex h-14 min-w-[64px] max-w-[88px] flex-col gap-0.5 px-1 py-1 !rounded-lg'
+          : 'inline-flex h-10 w-10 items-center justify-center !rounded-lg',
         disabled
           ? 'text-foreground/80 hover:bg-muted hover:text-highlight cursor-not-allowed opacity-40'
           : isOpen
@@ -146,6 +150,11 @@ const Trigger = ({
         name="tool-layout"
         className="h-7 w-7"
       />
+      {showLabel && (
+        <span className="max-w-full text-center text-[10px] leading-[11px] break-words line-clamp-2" aria-hidden="true">
+          {tooltip}
+        </span>
+      )}
     </Button>
   );
 
@@ -320,7 +329,7 @@ const GridSelector = ({ rows = 3, columns = 4, className }: GridSelectorProps) =
       {Array.from(Array(rows * columns).keys()).map(index => (
         <div
           key={index}
-          className={cn('cursor-pointer', isHovered(index) ? 'bg-primary' : 'bg-[#04225b]')}
+          className={cn('cursor-pointer', isHovered(index) ? 'bg-primary' : 'bg-secondary')}
           data-cy={`Layout-${index % columns}-${Math.floor(index / columns)}`}
           onClick={() => handleSelection(index)}
           onMouseEnter={() => setHoveredIndex(index)}
@@ -332,7 +341,7 @@ const GridSelector = ({ rows = 3, columns = 4, className }: GridSelectorProps) =
 };
 
 const Divider = ({ className }: { className?: string }) => (
-  <div className={cn('h-px bg-background', className)}></div>
+  <div className={cn('bg-background h-px', className)}></div>
 );
 
 const HelpText = ({ children, className }: { children: React.ReactNode; className?: string }) => (
