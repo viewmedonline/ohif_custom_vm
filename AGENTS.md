@@ -163,6 +163,7 @@ CI supports testing against CS3D branches via `ohif-integration` label + `CS3D_R
 
 ## Docs
 
+- Sync with OHIF upstream (fork workflow): `docs/sync-upstream.md`
 - Main docs: https://docs.ohif.org/
 - Architecture: https://docs.ohif.org/architecture/
 - Live demo: https://viewer.ohif.org/
