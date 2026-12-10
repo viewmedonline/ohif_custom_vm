@@ -5,4 +5,4 @@ cd "$(dirname "$0")/.."
 
 # Restore workspace links and any dependencies introduced by a merged task
 # without allowing the merge hook to change the lockfile or prompt for input.
-yarn install --frozen-lockfile --non-interactive
+pnpm install --frozen-lockfile --non-interactive

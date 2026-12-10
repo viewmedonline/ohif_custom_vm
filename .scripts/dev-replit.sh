@@ -84,7 +84,7 @@ done
 export APP_CONFIG=config/viewmed.js OHIF_PORT=5000 OHIF_OPEN=false
 export PROXY_TARGET=http://127.0.0.1:8080 PROXY_DOMAIN=http://127.0.0.1:8080
 export PROXY_PATH_REWRITE_FROM=/pacs PROXY_PATH_REWRITE_TO=/pacs
-yarn dev &
+pnpm dev &
 viewer_pid=$!
 while kill -0 "$viewer_pid" 2>/dev/null && kill -0 "$proxy_pid" 2>/dev/null; do
   sleep 2

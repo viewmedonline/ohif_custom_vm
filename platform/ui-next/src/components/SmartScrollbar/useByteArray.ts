@@ -1,9 +1,8 @@
-import debounce from 'lodash.debounce';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ByteArrayHandle {
+  /** Marked positions. A new identity is published whenever the contents change. */
   bytes: Uint8Array;
-  version: number;
   /** True when every byte in the array is set (all positions marked). */
   isFull: boolean;
   setByte: (index: number) => void;
@@ -13,48 +12,92 @@ export interface ByteArrayHandle {
 
 /**
  * Manages a mutable Uint8Array (one byte per position) with React change
- * detection via an incrementing version counter.
+ * detection.
+ *
+ * Writes mutate a single buffer in place, so marking a position costs nothing
+ * and never reallocates. Change is published by `commit()`, which swaps in a
+ * fresh view over that same buffer via `subarray()` — an O(1) identity change
+ * with no copy.
+ *
+ * Publishing a new identity is load-bearing, not cosmetic. The React Compiler
+ * infers memoization dependencies from the values a callback actually reads, so
+ * a separate change token would be dropped from the emitted cache guard, and a
+ * consumer memoizing on `bytes` alone would never recompute.
  *
  * @param size       - Number of positions (e.g. total slices in a viewport).
- * @param debounceMs - When > 0, version bumps are debounced by this many
- *                    milliseconds. Byte writes are always immediate. Use for
- *                    high-frequency sources (cache prefetch) to batch renders.
- *                    Omit or pass 0 for immediate re-renders (e.g. viewed tracking).
+ * @param batchIntervalMs - When > 0, writes are coalesced into a scheduled
+ *                          flush: the first write starts a timer, the next
+ *                          flush publishes, and the timer stops. New writes
+ *                          start a new interval window. Omit or pass 0 for
+ *                          immediate re-renders on every write.
  */
-export function useByteArray(size: number, debounceMs = 0): ByteArrayHandle {
-  const bytesRef = useRef(new Uint8Array(size));
+export function useByteArray(size: number, batchIntervalMs = 0): ByteArrayHandle {
+  // State is declared first so the initial buffer comes from it rather than
+  // from a ref read during render, which the compiler rightly rejects.
+  const [published, setPublished] = useState(() => ({
+    bytes: new Uint8Array(size),
+    count: 0,
+  }));
+  const bytesRef = useRef(published.bytes);
   const countRef = useRef(0);
-  const [version, setVersion] = useState(0);
+  const timeoutIdRef = useRef<number | null>(null);
 
-  // Debounced bump — recreated when debounceMs changes; cancelled on unmount
-  // or when debounceMs changes, following the lodash.debounce pattern used
-  // throughout ui-next (InputFilter, CinePlayer).
-  const debouncedBump = useMemo(
-    () => (debounceMs > 0 ? debounce(() => setVersion(v => v + 1), debounceMs) : null),
-    [debounceMs]
-  );
+  const clearScheduledFlush = useCallback(() => {
+    if (timeoutIdRef.current !== null) {
+      window.clearTimeout(timeoutIdRef.current);
+      timeoutIdRef.current = null;
+    }
+  }, []);
 
-  useEffect(() => {
-    return () => debouncedBump?.cancel();
-  }, [debouncedBump]);
+  // Publish the buffer's current contents: a new view identity over the same
+  // memory, plus the count that goes with it, in one state update.
+  const commit = useCallback(() => {
+    setPublished({ bytes: bytesRef.current.subarray(), count: countRef.current });
+  }, []);
+
+  const flushScheduled = useCallback(() => {
+    // End this timeout window after the scheduled flush.
+    clearScheduledFlush();
+    commit();
+  }, [clearScheduledFlush, commit]);
 
   // Reset array only when size actually changes — skip on initial mount since
-  // bytesRef is already initialised to the correct size via useRef.
+  // bytesRef is already initialized to the correct size via useState.
   useEffect(() => {
     if (bytesRef.current.length === size) return;
-    debouncedBump?.cancel();
+    // Drop any in-flight timeout window when resetting the underlying array.
+    clearScheduledFlush();
     bytesRef.current = new Uint8Array(size);
     countRef.current = 0;
-    setVersion(v => v + 1);
-  }, [size, debouncedBump]);
+    commit();
+  }, [size, clearScheduledFlush, commit]);
+
+  useEffect(() => {
+    // If timing changes mid-window, restart that timeout using the new timing.
+    const pendingTimeoutId = timeoutIdRef.current;
+    clearScheduledFlush();
+    if (batchIntervalMs <= 0) {
+      if (pendingTimeoutId !== null) {
+        commit();
+      }
+      return;
+    }
+    if (pendingTimeoutId !== null) {
+      timeoutIdRef.current = window.setTimeout(flushScheduled, batchIntervalMs);
+    }
+    return () => clearScheduledFlush();
+  }, [batchIntervalMs, clearScheduledFlush, commit, flushScheduled]);
 
   const bump = useCallback(() => {
-    if (debouncedBump) {
-      debouncedBump();
-    } else {
-      setVersion(v => v + 1);
+    if (batchIntervalMs <= 0) {
+      commit();
+      return;
     }
-  }, [debouncedBump]);
+
+    if (timeoutIdRef.current === null) {
+      timeoutIdRef.current = window.setTimeout(flushScheduled, batchIntervalMs);
+    }
+  }, [batchIntervalMs, commit, flushScheduled]);
 
   const setByte = useCallback(
     (index: number) => {
@@ -94,11 +137,8 @@ export function useByteArray(size: number, debounceMs = 0): ByteArrayHandle {
   );
 
   return {
-    bytes: bytesRef.current,
-    version,
-    // countRef.current is read at render time (triggered by version bump) so
-    // it is always up to date when this value is consumed.
-    isFull: size > 0 && countRef.current === size,
+    bytes: published.bytes,
+    isFull: size > 0 && published.count === size,
     setByte,
     clearByte,
     resetWith,

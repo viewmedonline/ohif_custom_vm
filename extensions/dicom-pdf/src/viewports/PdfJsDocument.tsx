@@ -1,7 +1,43 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+type PdfRenderTask = {
+  promise: Promise<void>;
+  cancel: () => void;
+};
+
+type PdfViewport = {
+  width: number;
+  height: number;
+};
+
+type PdfPageProxy = {
+  pageNumber: number;
+  getViewport: (params: { scale: number }) => PdfViewport;
+  render: (params: {
+    canvasContext: CanvasRenderingContext2D;
+    viewport: PdfViewport;
+    transform?: number[];
+  }) => PdfRenderTask;
+};
+
+type PdfDocumentProxy = {
+  numPages: number;
+  getPage: (pageNumber: number) => Promise<PdfPageProxy>;
+  destroy: () => Promise<void> | void;
+};
+
+type PdfPageProps = {
+  page: PdfPageProxy;
+  scale: number;
+};
+
+type PdfJsDocumentProps = {
+  url: string;
+  onError?: (error: unknown) => void;
+};
 
 // pdf.js is loaded on demand so studies without PDFs do not pay for it.
-let pdfjsPromise = null;
+let pdfjsPromise: Promise<any> | null = null;
 function loadPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = import(
@@ -24,12 +60,16 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
 const PAGE_GAP = 12;
 
-function PdfPage({ page, scale }) {
-  const canvasRef = useRef(null);
+function PdfPage({ page, scale }: PdfPageProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
+      return;
+    }
+    const context = canvas.getContext('2d');
+    if (!context) {
       return;
     }
     const pixelRatio = window.devicePixelRatio || 1;
@@ -39,13 +79,13 @@ function PdfPage({ page, scale }) {
     canvas.style.width = `${Math.floor(viewport.width)}px`;
     canvas.style.height = `${Math.floor(viewport.height)}px`;
     const task = page.render({
-      canvasContext: canvas.getContext('2d'),
+      canvasContext: context,
       viewport,
       transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : undefined,
     });
     task.promise.catch(error => {
       if (error?.name !== 'RenderingCancelledException') {
-        console.warn('Error al dibujar la página del PDF', error);
+        console.warn('Failed to render PDF page', error);
       }
     });
     return () => task.cancel();
@@ -65,18 +105,26 @@ function PdfPage({ page, scale }) {
  * browser's built-in PDF viewer (unavailable in sandboxed iframes and on most
  * mobile browsers). Calls onError when pdf.js cannot open the document.
  */
-function PdfJsDocument({ url, onError }) {
-  const containerRef = useRef(null);
-  const [pages, setPages] = useState([]);
-  const [baseWidth, setBaseWidth] = useState(0);
+function PdfJsDocument({ url, onError }: PdfJsDocumentProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const onErrorRef = useRef(onError);
+  const [loadedDoc, setLoadedDoc] = useState<{
+    url: string;
+    pages: PdfPageProxy[];
+    baseWidth: number;
+  } | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [zoom, setZoom] = useState(null); // null = ajustar al ancho
+  const [zoom, setZoom] = useState<number | null>(null); // null = fit to width
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
+
+  useEffect(() => {
     let cancelled = false;
-    let pdfDocument = null;
-    setPages([]);
+    let pdfDocument: PdfDocumentProxy | null = null;
+
     (async () => {
       const pdfjs = await loadPdfJs();
       const response = await fetch(url);
@@ -85,21 +133,24 @@ function PdfJsDocument({ url, onError }) {
       }
       const data = new Uint8Array(await response.arrayBuffer());
       pdfDocument = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
-      const loaded = [];
+      const loaded: PdfPageProxy[] = [];
       for (let i = 1; i <= pdfDocument.numPages; i++) {
         loaded.push(await pdfDocument.getPage(i));
       }
       if (cancelled) {
         return;
       }
-      setBaseWidth(Math.max(...loaded.map(p => p.getViewport({ scale: 1 }).width)));
-      setPages(loaded);
+      const maxWidth = loaded.length
+        ? Math.max(...loaded.map(p => p.getViewport({ scale: 1 }).width))
+        : 0;
+      setLoadedDoc({ url, pages: loaded, baseWidth: maxWidth });
     })().catch(error => {
       if (!cancelled) {
-        console.warn('pdf.js no pudo abrir el documento', error);
-        onError?.(error);
+        console.warn('pdf.js failed to open the document', error);
+        onErrorRef.current?.(error);
       }
     });
+
     return () => {
       cancelled = true;
       pdfDocument?.destroy();
@@ -111,25 +162,33 @@ function PdfJsDocument({ url, onError }) {
     if (!element) {
       return;
     }
-    let frame = null;
+    let frame: number | null = null;
     const observer = new ResizeObserver(entries => {
-      cancelAnimationFrame(frame);
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+      }
       frame = requestAnimationFrame(() => setContainerWidth(entries[0].contentRect.width));
     });
     observer.observe(element);
     return () => {
-      cancelAnimationFrame(frame);
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+      }
       observer.disconnect();
     };
   }, []);
 
-  const fitScale = baseWidth && containerWidth ? Math.max((containerWidth - 32) / baseWidth, MIN_ZOOM) : 1;
+  const pages = loadedDoc?.url === url ? loadedDoc.pages : [];
+  const baseWidth = loadedDoc?.url === url ? loadedDoc.baseWidth : 0;
+
+  const fitScale =
+    baseWidth && containerWidth ? Math.max((containerWidth - 32) / baseWidth, MIN_ZOOM) : 1;
   const scale = zoom ?? fitScale;
 
-  const changeZoom = factor =>
+  const changeZoom = (factor: number) =>
     setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(scale * factor * 100) / 100)));
 
-  const onScroll = useCallback(() => {
+  const onScroll = () => {
     const element = containerRef.current;
     if (!element) {
       return;
@@ -143,7 +202,7 @@ function PdfJsDocument({ url, onError }) {
       }
     });
     setCurrentPage(index + 1);
-  }, []);
+  };
 
   const buttonClass =
     'rounded px-2 py-1 text-primary hover:bg-primary/20 disabled:opacity-40';
@@ -152,7 +211,7 @@ function PdfJsDocument({ url, onError }) {
     <div className="flex h-full w-full flex-col">
       <div
         className="border-input flex shrink-0 items-center gap-2 border-b px-2 py-1 text-sm"
-        // Evita que los atajos del visor reciban los clics de la barra.
+        // Prevent viewer shortcuts from receiving toolbar clicks.
         onMouseDown={event => event.stopPropagation()}
       >
         <span data-cy="pdf-page-indicator">

@@ -1,5 +1,5 @@
 .loading {
-  background-color: #39343a;
+  background-color: hsl(var(--progress-bar-bg));
   height: 8px;
   border-radius: 4px;
   overflow: hidden;

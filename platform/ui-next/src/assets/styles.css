@@ -1,6 +1,6 @@
 /* CUSTOM OHIF SCROLLBAR */
 .ohif-scrollbar {
-  scrollbar-color: #514a50 transparent;
+  scrollbar-color: hsl(var(--scrollbar-thumb)) transparent;
   overflow-y: auto;
 }
 
@@ -26,13 +26,11 @@
 
 .ohif-scrollbar::-webkit-scrollbar-thumb {
   @apply rounded;
-  @apply bg-popover;
-  background-color: #514a50;
+  background-color: hsl(var(--scrollbar-thumb));
 }
 
 .ohif-scrollbar::-webkit-scrollbar-thumb:window-inactive {
-  @apply bg-popover;
-  background-color: #514a50;
+  background-color: hsl(var(--scrollbar-thumb));
 }
 
 /* INVISIBLE SCROLLBAR */

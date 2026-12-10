@@ -31,6 +31,9 @@
     --border: 330 5% 27%;
     --input: 330 5% 23%;
     --ring: 350 66% 49%;
+    /* Scoped brand tokens for scrollbar (#514a50) and progress bar track (#39343a) */
+    --scrollbar-thumb: 309 5% 30.4%;
+    --progress-bar-bg: 290 5.5% 21.6%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
@@ -78,6 +81,9 @@
     --border: 330 5% 27%;
     --input: 330 5% 23%;
     --ring: 350 66% 49%;
+    /* Scoped brand tokens for scrollbar (#514a50) and progress bar track (#39343a) */
+    --scrollbar-thumb: 309 5% 30.4%;
+    --progress-bar-bg: 290 5.5% 21.6%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;

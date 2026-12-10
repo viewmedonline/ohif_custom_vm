@@ -69,6 +69,7 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
       { toolName: toolNames.Angle },
       { toolName: toolNames.CobbAngle },
       { toolName: toolNames.Magnify },
+      { toolName: toolNames.PlanarRotate },
       { toolName: toolNames.CalibrationLine },
       {
         toolName: toolNames.PlanarFreehandContourSegmentation,
@@ -82,10 +83,7 @@ function initDefaultToolGroup(extensionManager, toolGroupService, commandsManage
       { toolName: toolNames.LivewireContour },
       { toolName: toolNames.WindowLevelRegion },
     ],
-    enabled: [
-      { toolName: toolNames.ImageOverlayViewer },
-      { toolName: toolNames.ReferenceLines },
-    ],
+    enabled: [{ toolName: toolNames.ImageOverlayViewer }, { toolName: toolNames.ReferenceLines }],
     disabled: [
       {
         toolName: toolNames.AdvancedMagnify,
@@ -239,6 +237,9 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
     disabled: [
       {
         toolName: toolNames.Crosshairs,
+        bindings: [
+          { mouseButton: Enums.MouseBindings.Primary, modifierKey: Enums.KeyboardBindings.Shift },
+        ],
         configuration: {
           viewportIndicators: true,
           viewportIndicatorsConfig: {
@@ -246,7 +247,6 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
             xOffset: 0.95,
             yOffset: 0.05,
           },
-          disableOnPassive: true,
           autoPan: {
             enabled: false,
             panSize: 10,
@@ -271,6 +271,7 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
         toolName: toolNames.AdvancedMagnify,
       },
       { toolName: toolNames.ReferenceLines },
+      { toolName: toolNames.VolumeCroppingControl },
     ],
   };
 
@@ -283,6 +284,7 @@ function initVolume3DToolGroup(extensionManager, toolGroupService) {
 
   const { toolNames, Enums } = utilityModule.exports;
 
+  // No OrientationController cube: the 3D compass in the orientation menu replaces it.
   const tools = {
     active: [
       {
@@ -298,12 +300,37 @@ function initVolume3DToolGroup(extensionManager, toolGroupService) {
         bindings: [{ mouseButton: Enums.MouseBindings.Auxiliary }, { numTouchPoints: 3 }],
       },
     ],
+    // Activated by the cycleVolumeCropping command
+    disabled: [
+      {
+        toolName: toolNames.VolumeCropping,
+        configuration: {
+          showHandles: false,
+          showClippingPlanes: false,
+          sphereRadius: 8,
+          sphereColors: {
+            SAGITTAL: [1, 1, 0],
+            CORONAL: [0, 1, 0],
+            AXIAL: [1, 0, 0],
+            corners: [0, 0, 1],
+          },
+          showCornerSpheres: true,
+          initialCropFactor: 0.08,
+          rotateClippingPlanesIncrementDegrees: 30,
+        },
+      },
+    ],
   };
 
   toolGroupService.createToolGroupAndAddTools('volume3d', tools);
 }
 
-function initToolGroups(extensionManager, toolGroupService, commandsManager) {
+/**
+ * Mode tool group setup.  All modes share this options-object signature so a
+ * mode (or a `modeConfiguration`) can substitute any other mode's
+ * implementation via the `initToolGroups` instance property.
+ */
+function initToolGroups({ extensionManager, toolGroupService, commandsManager }) {
   initDefaultToolGroup(extensionManager, toolGroupService, commandsManager, 'default');
   initSRToolGroup(extensionManager, toolGroupService);
   initMPRToolGroup(extensionManager, toolGroupService, commandsManager);

@@ -1,13 +1,15 @@
 import queryString from 'query-string';
 import dicomParser from 'dicom-parser';
 import { utilities } from '@cornerstonejs/core';
-import { imageIdToURI } from '../utils';
+import { utilities as csMetadataUtilities } from '@cornerstonejs/metadata';
+import { asArray } from '@cornerstonejs/utils';
+import { baseImageURIForMetadata } from '../utils/imageIdToURI';
 import DicomMetadataStore from '../services/DicomMetadataStore';
 import fetchPaletteColorLookupTableData from '../utils/metadataProvider/fetchPaletteColorLookupTableData';
 import toNumber from '../utils/toNumber';
-import combineFrameInstance from '../utils/combineFrameInstance';
 
 const { calibratedPixelSpacingMetadataProvider, getPixelSpacingInformation } = utilities;
+const { getUriModule, combineFrameInstance, dicomSplit } = csMetadataUtilities;
 
 // Bug en @cornerstonejs/core: ERMF=1 es válido (sin magnificación) pero
 // getPixelSpacingInformation llama console.error porque 1 > 1 === false
@@ -37,12 +39,12 @@ class MetadataProvider {
     // This method is a fallback for when you don't have WADO-URI or WADO-RS.
     // You can add instances fetched by any method by calling addInstance, and hook an imageId to point at it here.
     // An example would be dicom hosted at some random site.
-    const imageURI = imageIdToURI(imageId);
+    const imageURI = baseImageURIForMetadata(imageId);
     this.imageURIToUIDs.set(imageURI, uids);
   }
 
   addCustomMetadata(imageId, type, metadata) {
-    const imageURI = imageIdToURI(imageId);
+    const imageURI = baseImageURIForMetadata(imageId);
     if (!this.customMetadata.has(type)) {
       this.customMetadata.set(type, {});
     }
@@ -73,7 +75,29 @@ class MetadataProvider {
       return;
     }
 
-    return (frameNumber && combineFrameInstance(frameNumber, instance)) || instance;
+    let result = instance;
+    if (frameNumber) {
+      if (instance.NumberOfFrames >= 2) {
+        // isDisplaySetReconstructable reads ImageType[2] on the root instance.
+        instance.ImageType = dicomSplit(instance.ImageType);
+      }
+      result = combineFrameInstance(frameNumber, instance);
+    }
+
+    // We reassign the imageId on the instance because multiframe images processed
+    // through combineFrameInstance will mistakenly get the first imageId.
+    // This happens because the DICOM web data store only keeps the first instance.
+    // Defined non-enumerable so spreading the instance into another object does
+    // not carry the imageId over (it belongs to this frame only).
+    if (result) {
+      Object.defineProperty(result, 'imageId', {
+        value: imageId,
+        writable: true,
+        enumerable: false,
+        configurable: true,
+      });
+    }
+    return result;
   }
 
   get(query, imageId, options = { fallback: false }) {
@@ -89,7 +113,7 @@ class MetadataProvider {
     // check inside custom metadata
     if (this.customMetadata.has(query)) {
       const customMetadata = this.customMetadata.get(query);
-      const imageURI = imageIdToURI(imageId);
+      const imageURI = baseImageURIForMetadata(imageId);
       if (customMetadata[imageURI]) {
         return customMetadata[imageURI];
       }
@@ -201,7 +225,12 @@ class MetadataProvider {
         break;
       case WADO_IMAGE_LOADER_TAGS.VOI_LUT_MODULE:
         const { WindowCenter, WindowWidth, VOILUTFunction } = instance;
-        if (WindowCenter == null || WindowWidth == null) {
+        if (
+          WindowCenter == null ||
+          WindowWidth == null ||
+          WindowCenter.length === 0 ||
+          WindowWidth.length === 0
+        ) {
           return;
         }
         const windowCenter = Array.isArray(WindowCenter) ? WindowCenter : [WindowCenter];
@@ -361,7 +390,16 @@ class MetadataProvider {
       case WADO_IMAGE_LOADER_TAGS.GENERAL_IMAGE_MODULE:
         metadata = {
           sopInstanceUID: instance.SOPInstanceUID,
+          // No SOPClassUID here - it belongs to the SOP Common module.
           instanceNumber: toNumber(instance.InstanceNumber),
+          // The instance level date/time is the only one that distinguishes a
+          // newly saved instance from the rest of its series, whose
+          // SeriesDate/SeriesTime it inherits, so it has to be carried through
+          // to instances derived from this one.  See `getLatestInstanceDateTime`.
+          instanceCreationDate: instance.InstanceCreationDate,
+          instanceCreationTime: instance.InstanceCreationTime,
+          contentDate: instance.ContentDate,
+          contentTime: instance.ContentTime,
           lossyImageCompression: instance.LossyImageCompression,
           lossyImageCompressionRatio: instance.LossyImageCompressionRatio,
           lossyImageCompressionMethod: instance.LossyImageCompressionMethod,
@@ -394,28 +432,34 @@ class MetadataProvider {
         };
         break;
       case WADO_IMAGE_LOADER_TAGS.CALIBRATION_MODULE:
+        // No regions: return nothing, so a later provider (for example the ECG one) can answer
+        if (!asArray(instance.SequenceOfUltrasoundRegions ?? []).length) {
+          return;
+        }
         // map the DICOM tags to the cornerstone tags since cornerstone tags
         // are camelCase and instance tags are all caps
         metadata = {
-          sequenceOfUltrasoundRegions: instance.SequenceOfUltrasoundRegions?.map(region => {
-            return {
-              regionSpatialFormat: region.RegionSpatialFormat,
-              regionDataType: region.RegionDataType,
-              regionFlags: region.RegionFlags,
-              regionLocationMinX0: region.RegionLocationMinX0,
-              regionLocationMinY0: region.RegionLocationMinY0,
-              regionLocationMaxX1: region.RegionLocationMaxX1,
-              regionLocationMaxY1: region.RegionLocationMaxY1,
-              referencePixelX0: region.ReferencePixelX0,
-              referencePixelY0: region.ReferencePixelY0,
-              referencePixelPhysicalValueX: region.ReferencePixelPhysicalValueX,
-              referencePixelPhysicalValueY: region.ReferencePixelPhysicalValueY,
-              physicalUnitsXDirection: region.PhysicalUnitsXDirection,
-              physicalUnitsYDirection: region.PhysicalUnitsYDirection,
-              physicalDeltaX: region.PhysicalDeltaX,
-              physicalDeltaY: region.PhysicalDeltaY,
-            };
-          }),
+          sequenceOfUltrasoundRegions:
+            instance.SequenceOfUltrasoundRegions &&
+            asArray(instance.SequenceOfUltrasoundRegions).map(region => {
+              return {
+                regionSpatialFormat: region.RegionSpatialFormat,
+                regionDataType: region.RegionDataType,
+                regionFlags: region.RegionFlags,
+                regionLocationMinX0: region.RegionLocationMinX0,
+                regionLocationMinY0: region.RegionLocationMinY0,
+                regionLocationMaxX1: region.RegionLocationMaxX1,
+                regionLocationMaxY1: region.RegionLocationMaxY1,
+                referencePixelX0: region.ReferencePixelX0,
+                referencePixelY0: region.ReferencePixelY0,
+                referencePixelPhysicalValueX: region.ReferencePixelPhysicalValueX,
+                referencePixelPhysicalValueY: region.ReferencePixelPhysicalValueY,
+                physicalUnitsXDirection: region.PhysicalUnitsXDirection,
+                physicalUnitsYDirection: region.PhysicalUnitsYDirection,
+                physicalDeltaX: region.PhysicalDeltaX,
+                physicalDeltaY: region.PhysicalDeltaY,
+              };
+            }),
         };
         break;
 
@@ -436,34 +480,6 @@ class MetadataProvider {
     return metadata;
   }
 
-  /**
-   * Retrieves the frameNumber information, depending on the url style
-   * wadors /frames/1
-   * wadouri &frame=1
-   * @param {*} imageId
-   * @returns
-   */
-  getFrameInformationFromURL(imageId) {
-    function getInformationFromURL(informationString, separator) {
-      let result = '';
-      const splittedStr = imageId.split(informationString)[1];
-      if (splittedStr.includes(separator)) {
-        result = splittedStr.split(separator)[0];
-      } else {
-        result = splittedStr;
-      }
-      return result;
-    }
-
-    if (imageId.includes('/frames')) {
-      return getInformationFromURL('/frames', '/');
-    }
-    if (imageId.includes('&frame=')) {
-      return getInformationFromURL('&frame=', '&');
-    }
-    return;
-  }
-
   getUIDsFromImageID(imageId) {
     if (imageId.startsWith('wadors:')) {
       const strippedImageId = imageId.split('/studies/')[1];
@@ -477,36 +493,26 @@ class MetadataProvider {
       };
     } else if (imageId.includes('?requestType=WADO')) {
       const qs = queryString.parse(imageId);
+      const frameNumber = qs.frameNumber || qs.frame;
 
       return {
         StudyInstanceUID: qs.studyUID,
         SeriesInstanceUID: qs.seriesUID,
         SOPInstanceUID: qs.objectUID,
-        frameNumber: qs.frameNumber,
+        frameNumber,
       };
     }
 
-    // Maybe its a non-standard imageId
-    // check if the imageId starts with http:// or https:// using regex
-    // Todo: handle non http imageIds
-    let imageURI;
-    const urlRegex = /^(http|https|dicomfile):\/\//;
-    if (urlRegex.test(imageId)) {
-      imageURI = imageId;
-    } else {
-      imageURI = imageIdToURI(imageId);
-    }
-
-    // remove &frame=number from imageId
-    imageURI = imageURI.split('&frame=')[0];
-
+    const imageURI = baseImageURIForMetadata(imageId);
     const uids = this.imageURIToUIDs.get(imageURI);
-    const frameNumber = this.getFrameInformationFromURL(imageId) || '1';
 
-    if (uids && frameNumber !== undefined) {
-      return { ...uids, frameNumber };
+    if (!uids) {
+      return;
     }
-    return uids;
+
+    const frameNumber = getUriModule(imageId)?.framesString || uids.frameNumber || '1';
+
+    return { ...uids, frameNumber };
   }
 }
 
@@ -587,7 +593,7 @@ const WADO_IMAGE_LOADER = {
     let isDefaultValueSetForRowCosine = false;
     let isDefaultValueSetForColumnCosine = false;
     let imageOrientationPatient;
-    if (PixelSpacing) {
+    if (PixelSpacing?.length) {
       [rowPixelSpacing, columnPixelSpacing] = PixelSpacing;
       const calibratedPixelSpacing = utilities.calibratedPixelSpacingMetadataProvider.get(
         'calibratedPixelSpacing',
@@ -605,7 +611,13 @@ const WADO_IMAGE_LOADER = {
       usingDefaultValues = true;
     }
 
-    if (ImageOrientationPatient) {
+    // Additional validation (1. Must exist, 2.Must be an array, 3.Must be 6 values, 4. Must not be an invalid array (all 0s))
+    if (
+      ImageOrientationPatient &&
+      Array.isArray(ImageOrientationPatient) &&
+      ImageOrientationPatient.length === 6 &&
+      ImageOrientationPatient.some(val => parseFloat(val) !== 0)
+    ) {
       rowCosines = toNumber(ImageOrientationPatient.slice(0, 3));
       columnCosines = toNumber(ImageOrientationPatient.slice(3, 6));
       imageOrientationPatient = toNumber(ImageOrientationPatient);
@@ -618,8 +630,9 @@ const WADO_IMAGE_LOADER = {
       isDefaultValueSetForColumnCosine = true;
     }
 
-    const imagePositionPatient = toNumber(ImagePositionPatient) || [0, 0, 0];
-    if (!ImagePositionPatient) {
+    const imagePositionPatient =
+      (ImagePositionPatient?.length && toNumber(ImagePositionPatient)) || [0, 0, 0];
+    if (!ImagePositionPatient?.length) {
       usingDefaultValues = true;
     }
 
