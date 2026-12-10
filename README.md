@@ -134,10 +134,8 @@ Here is a schematic representation of our development workflow:
 
 ### Requirements
 
-- [Yarn 1.20.0+](https://yarnpkg.com/en/docs/install)
+- [pnpm](https://pnpm.io/installation) (use the version pinned in the `packageManager` field of the root `package.json`)
 - [Node 18+](https://nodejs.org/en/)
-- Yarn Workspaces should be enabled on your machine:
-  - `yarn config set workspaces-experimental true`
 
 ### Getting Started
 
@@ -147,12 +145,12 @@ Here is a schematic representation of our development workflow:
 3. Navigate to the cloned project's directory
 4. Add this repo as a `remote` named `upstream`
    - `git remote add upstream https://github.com/OHIF/Viewers.git`
-5. `yarn install --frozen-lockfile` to restore dependencies and link projects
+5. `pnpm install --frozen-lockfile` to restore dependencies and link projects
 
 :::danger
-In general run `yarn install` with the `--frozen-lockfile` flag to help avoid
+In general run `pnpm install` with the `--frozen-lockfile` flag to help avoid
 supply chain attacks by enforcing reproducible dependencies. That is, if the
-`yarn.lock` file is clean and does NOT reference compromised packages, then
+`pnpm-lock.yaml` file is clean and does NOT reference compromised packages, then
 no compromised packages should land on your machine by using this flag.
 :::
 
@@ -161,11 +159,8 @@ no compromised packages should land on your machine by using this flag.
 _From this repository's root directory:_
 
 ```bash
-# Enable Yarn Workspaces
-yarn config set workspaces-experimental true
-
 # Restore dependencies
-yarn install --frozen-lockfile
+pnpm install --frozen-lockfile
 ```
 
 ### Cornerstone3D Integration Testing
@@ -232,11 +227,11 @@ These commands are available from the root directory. Each project directory
 also supports a number of commands that can be found in their respective
 `README.md` and `package.json` files.
 
-| Yarn Commands                | Description                                                   |
+| pnpm Commands                | Description                                                   |
 | ---------------------------- | ------------------------------------------------------------- |
 | **Develop**                  |                                                               |
-| `dev`              | Default development experience for Viewer                     |
-| `dev:fast`             | Our experimental fast dev mode that uses rsbuild instead of webpack                     |
+| `dev`              | Default development experience for Viewer (rsbuild)           |
+| `dev:fast`             | Alias of `dev` (rsbuild)                                      |
 | `test:unit`                  | Jest multi-project test runner; overall coverage              |
 | **Deploy**                   |                                                               |
 | `build`\*                    | Builds production output for our PWA Viewer                   |  |
@@ -262,7 +257,7 @@ route is its administrative UI, not the imaging API.
 Use the configured web workflow, which runs `bash .scripts/dev-replit.sh`.
 It starts the nginx proxy on port 8080 and the OHIF development server on
 port 5000 in one supervised process. See [replit.md](replit.md) for details.
-Requires Node.js 20, Yarn, nginx, and installed workspace dependencies.
+Requires Node.js 20, pnpm, nginx, and installed workspace dependencies.
 
 ### Docker Compose
 

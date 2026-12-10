@@ -1,12 +1,12 @@
 # OHIF Viewer — Agent Quick Reference
 
-> Medical imaging web viewer monorepo. React + Cornerstone3D. Lerna + Yarn workspaces.
+> Medical imaging web viewer monorepo. React + Cornerstone3D. Lerna + pnpm workspaces.
 
 ## Project Structure
 
 ```
 platform/           # Core platform packages
-├── app/            # Main PWA entry point (webpack/rsbuild)
+├── app/            # Main PWA entry point (rsbuild)
 ├── core/           # Business logic, DICOMWeb, services
 ├── ui/             # React component library (legacy)
 ├── ui-next/        # React component library (new)
@@ -32,36 +32,36 @@ modes/              # Application modes (workflow configurations)
 
 | Command | Purpose |
 |---------|---------|
-| `yarn install --frozen-lockfile` | Install deps (required first step) |
-| `yarn dev` | Start dev server (webpack) at localhost:3000 |
-| `yarn dev:fast` | Start dev server (rsbuild) - faster experimental mode |
-| `yarn dev:orthanc` | Dev with local Orthanc PACS proxy |
-| `yarn build` | Production build → `platform/app/dist` |
-| `yarn test:unit` | Jest tests across all packages |
-| `yarn test:e2e` | Playwright tests (builds + serves first) |
-| `yarn test:e2e:ui` | Playwright interactive UI mode |
-| `yarn test:e2e:headed` | Playwright headed mode for debugging |
+| `pnpm install --frozen-lockfile` | Install deps (required first step) |
+| `pnpm dev` | Start dev server (rsbuild) at localhost:3000 |
+| `pnpm dev:fast` | Dev server via rsbuild with `rsbuild.config.ts` (same tooling as `pnpm dev`) |
+| `pnpm dev:orthanc` | Dev with local Orthanc PACS proxy |
+| `pnpm build` | Production build → `platform/app/dist` |
+| `pnpm test:unit` | Jest tests across all packages |
+| `pnpm test:e2e` | Playwright tests |
+| `pnpm test:e2e:ui` | Playwright interactive UI mode |
+| `pnpm test:e2e:headed` | Playwright headed mode for debugging |
 
 ## Testing
 
 **Unit Tests (Jest)**
 - Config: `jest.config.js` (root), `jest.config.base.js` (shared)
 - Pattern: `src/**/*.test.{js,ts}` next to source files
-- Run single package: `cd platform/core && yarn test:unit`
+- Run single package: `cd platform/core && pnpm test:unit`
 
 **E2E Tests (Playwright)**
 - Config: `playwright.config.ts` (root)
 - Tests: `tests/*.spec.ts`
 - Uses `data-cy` attribute for selectors (configured in playwright.config.ts)
-- Requires test data: `yarn test:data` (git submodule)
+- Requires test data: `pnpm test:data` (git submodule)
 - Snapshots: `tests/screenshots/`
 
 ## Key Technologies
 
 - **Node**: 18+ (see `.node-version` for exact: 20.9.0)
-- **Package Manager**: Yarn 1.22+ with workspaces
-- **Monorepo**: Lerna 7.x + Yarn workspaces
-- **Build**: Webpack 5 (primary), Rsbuild (experimental fast mode)
+- **Package Manager**: pnpm (workspaces; version pinned by `packageManager` in the root `package.json`)
+- **Monorepo**: Lerna + pnpm workspaces
+- **Build**: Rsbuild for dev and production (webpack was removed in OHIF 3.14)
 - **Test**: Jest (unit), Playwright (e2e), Cypress (legacy e2e)
 - **Image Rendering**: Cornerstone3D (@cornerstonejs/core, @cornerstonejs/tools)
 - **UI**: React 18, TailwindCSS, Zustand (state)
@@ -69,10 +69,10 @@ modes/              # Application modes (workflow configurations)
 
 ## Development Workflow
 
-1. **Install**: `yarn install --frozen-lockfile`
-2. **Dev**: `yarn dev` (webpack) or `yarn dev:fast` (rsbuild)
-3. **Test**: `yarn test:unit` (Jest) or `yarn test:e2e` (Playwright)
-4. **Build**: `yarn build` → outputs to `platform/app/dist`
+1. **Install**: `pnpm install --frozen-lockfile`
+2. **Dev**: `pnpm dev` (rsbuild)
+3. **Test**: `pnpm test:unit` (Jest) or `pnpm test:e2e` (Playwright)
+4. **Build**: `pnpm build` → outputs to `platform/app/dist`
 
 ## Important File Locations
 
@@ -81,7 +81,6 @@ modes/              # Application modes (workflow configurations)
 | App entry | `platform/app/src/index.js` |
 | App init | `platform/app/src/appInit.js` |
 | Core exports | `platform/core/src/index.ts` |
-| Webpack config | `platform/app/.webpack/webpack.pwa.js` |
 | Rsbuild config | `rsbuild.config.ts` (root) |
 | TypeScript paths | `tsconfig.json` (root) |
 | Jest base config | `jest.config.base.js` (root) |
@@ -107,18 +106,18 @@ modes/              # Application modes (workflow configurations)
 ## Testing Tips
 
 - **E2E tests need the dev server**: Playwright config auto-starts server on :3335
-- **Test data**: Run `yarn test:data` to populate `testdata/` submodule
-- **Update snapshots**: `yarn test:e2e:update`
-- **Debug e2e**: `yarn test:e2e:debug` (Playwright inspector)
+- **Test data**: Run `pnpm test:data` to populate `testdata/` submodule
+- **Update snapshots**: `pnpm test:e2e:update`
+- **Debug e2e**: `pnpm test:e2e:debug` (Playwright inspector)
 
 ## Build Variants
 
 | Command | Config | Use Case |
 |---------|--------|----------|
-| `yarn build` | `config/default.js` | Default production |
-| `yarn build:dev` | development | Dev build |
-| `yarn build:ci` | `config/netlify.js` | CI/Netlify deploy |
-| `yarn build:demo` | `config/demo.js` | Demo site |
+| `pnpm build` | `config/default.js` | Default production |
+| `pnpm build:dev` | development | Dev build |
+| `pnpm build:ci` | `config/netlify.js` | CI/Netlify deploy |
+| `pnpm build:demo` | `config/demo.js` | Demo site |
 
 ## Docker
 
@@ -136,19 +135,19 @@ This repo consumes `@cornerstonejs/*` packages. For cross-repo development:
 
 ```bash
 # Link local CS3D (after cloning to libs/@cornerstonejs)
-yarn cs3d:link
+pnpm cs3d:link
 
 # Unlink when done
-yarn cs3d:unlink
+pnpm cs3d:unlink
 ```
 
 CI supports testing against CS3D branches via `ohif-integration` label + `CS3D_REF: branch-name` in PR body.
 
 ## Common Gotchas
 
-- **Always use frozen-lockfile**: `yarn install --frozen-lockfile` (security requirement)
-- **Memory issues**: Builds use `--max_old_space_size=8096` (configured in scripts)
-- **Webpack vs Rsbuild**: `yarn dev` = webpack, `yarn dev:fast` = rsbuild (experimental)
+- **Always use frozen-lockfile**: `pnpm install --frozen-lockfile` (security requirement; `pnpm-workspace.yaml` sets `frozenLockfile: true`)
+- **Memory issues**: Dev and build scripts set `NODE_OPTIONS` with large heap limits (see `platform/app/package.json`)
+- **Bundler**: Rsbuild is the only bundler; `rsbuild.config.ts` at the root configures dev server and build
 - **Modes vs Extensions**: Modes = workflow configs, Extensions = feature implementations
 - **Lerna versioning**: Single version across all packages (see `lerna.json`)
 
@@ -164,6 +163,7 @@ CI supports testing against CS3D branches via `ohif-integration` label + `CS3D_R
 
 ## Docs
 
+- Sync with OHIF upstream (fork workflow): `docs/sync-upstream.md`
 - Main docs: https://docs.ohif.org/
 - Architecture: https://docs.ohif.org/architecture/
 - Live demo: https://viewer.ohif.org/

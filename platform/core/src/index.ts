@@ -2,11 +2,13 @@ import { ExtensionManager, MODULE_TYPES } from './extensions';
 import { ServiceProvidersManager, ServicesManager } from './services';
 import classes, { CommandsManager, HotkeysManager } from './classes';
 import { SystemContextProvider, useSystem } from './contextProviders/SystemProvider';
-import { ViewportRefsProvider } from './hooks/useViewportRef';
+import { ViewportElementsProvider } from './hooks/useViewportElement';
 
 import DICOMWeb from './DICOMWeb';
 import errorHandler from './errorHandler.js';
 import log from './log.js';
+import * as logging from './logging';
+import { coreLog, ohifLog } from './logging';
 import object from './object.js';
 import string from './string.js';
 import user from './user';
@@ -67,6 +69,9 @@ const OHIF = {
   errorHandler,
   object,
   log,
+  logging,
+  coreLog,
+  ohifLog,
   DICOMWeb,
   viewer: {},
   //
@@ -102,7 +107,7 @@ export {
   ServicesManager,
   ServiceProvidersManager,
   SystemContextProvider,
-  ViewportRefsProvider,
+  ViewportElementsProvider,
   //
   defaults,
   utils,
@@ -113,6 +118,9 @@ export {
   errorHandler,
   object,
   log,
+  logging,
+  coreLog,
+  ohifLog,
   DICOMWeb,
   //
   CineService,
@@ -145,5 +153,6 @@ export {
 export { OHIF };
 
 export type { Types };
+export type { SortDisplaySetsCopyOptions } from './utils/sortStudy';
 
 export default OHIF;

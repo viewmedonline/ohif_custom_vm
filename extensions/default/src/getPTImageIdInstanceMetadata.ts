@@ -1,6 +1,7 @@
-import OHIF from '@ohif/core';
+import OHIF, { utils } from '@ohif/core';
+import { asArrayFirst, asMultiValueArray, getPrivateTagValue } from '@cornerstonejs/utils';
 
-import { InstanceMetadata, PhilipsPETPrivateGroup } from '@cornerstonejs/calculate-suv/src/types';
+import type { InstanceMetadata, PhilipsPETPrivateGroup } from '@cornerstonejs/calculate-suv';
 
 const metadataProvider = OHIF.classes.MetadataProvider;
 
@@ -11,21 +12,25 @@ export default function getPTImageIdInstanceMetadata(imageId: string): InstanceM
     throw new Error('dicom metadata are required');
   }
 
+  const radiopharmaceuticalInfo = firstSequenceItem<Record<string, unknown>>(
+    dicomMetaData.RadiopharmaceuticalInformationSequence
+  );
+  const radionuclideHalfLife = coerceNumber(radiopharmaceuticalInfo?.RadionuclideHalfLife);
+  const radionuclideTotalDose = coerceNumber(radiopharmaceuticalInfo?.RadionuclideTotalDose);
+
   if (
     dicomMetaData.SeriesDate === undefined ||
     dicomMetaData.SeriesTime === undefined ||
     dicomMetaData.CorrectedImage === undefined ||
     dicomMetaData.Units === undefined ||
-    !dicomMetaData.RadiopharmaceuticalInformationSequence ||
-    dicomMetaData.RadiopharmaceuticalInformationSequence.RadionuclideHalfLife === undefined ||
-    dicomMetaData.RadiopharmaceuticalInformationSequence.RadionuclideTotalDose === undefined ||
+    !radiopharmaceuticalInfo ||
+    radionuclideHalfLife === undefined ||
+    radionuclideTotalDose === undefined ||
     dicomMetaData.DecayCorrection === undefined ||
     dicomMetaData.AcquisitionDate === undefined ||
     dicomMetaData.AcquisitionTime === undefined ||
-    (dicomMetaData.RadiopharmaceuticalInformationSequence.RadiopharmaceuticalStartDateTime ===
-      undefined &&
-      dicomMetaData.RadiopharmaceuticalInformationSequence.RadiopharmaceuticalStartTime ===
-        undefined)
+    (radiopharmaceuticalInfo.RadiopharmaceuticalStartDateTime === undefined &&
+      radiopharmaceuticalInfo.RadiopharmaceuticalStartTime === undefined)
   ) {
     throw new Error('required metadata are missing');
   }
@@ -35,75 +40,122 @@ export default function getPTImageIdInstanceMetadata(imageId: string): InstanceM
   }
 
   const instanceMetadata: InstanceMetadata = {
-    CorrectedImage: dicomMetaData.CorrectedImage,
+    // A DICOMweb source can write the values as one backslash-joined value.
+    CorrectedImage: asMultiValueArray(dicomMetaData.CorrectedImage),
     Units: dicomMetaData.Units,
-    RadionuclideHalfLife: dicomMetaData.RadiopharmaceuticalInformationSequence.RadionuclideHalfLife,
-    RadionuclideTotalDose:
-      dicomMetaData.RadiopharmaceuticalInformationSequence.RadionuclideTotalDose,
-    RadiopharmaceuticalStartDateTime:
-      dicomMetaData.RadiopharmaceuticalInformationSequence.RadiopharmaceuticalStartDateTime,
-    RadiopharmaceuticalStartTime:
-      dicomMetaData.RadiopharmaceuticalInformationSequence.RadiopharmaceuticalStartTime,
+    RadionuclideHalfLife: radionuclideHalfLife,
+    RadionuclideTotalDose: radionuclideTotalDose,
+    RadiopharmaceuticalStartDateTime: radiopharmaceuticalInfo.RadiopharmaceuticalStartDateTime,
+    RadiopharmaceuticalStartTime: radiopharmaceuticalInfo.RadiopharmaceuticalStartTime,
     DecayCorrection: dicomMetaData.DecayCorrection,
-    PatientWeight: dicomMetaData.PatientWeight,
+    PatientWeight: coerceNumber(dicomMetaData.PatientWeight),
     SeriesDate: dicomMetaData.SeriesDate,
     SeriesTime: dicomMetaData.SeriesTime,
     AcquisitionDate: dicomMetaData.AcquisitionDate,
     AcquisitionTime: dicomMetaData.AcquisitionTime,
   };
 
-  if (
-    dicomMetaData['70531000'] ||
-    dicomMetaData['70531000'] !== undefined ||
-    dicomMetaData['70531009'] ||
-    dicomMetaData['70531009'] !== undefined
-  ) {
+  // Only finite numbers; see readPhilipsFactor.
+  const suvScaleFactor = readPhilipsFactor(dicomMetaData, 0x00);
+  const activityConcentrationScaleFactor = readPhilipsFactor(dicomMetaData, 0x09);
+  if (suvScaleFactor !== undefined || activityConcentrationScaleFactor !== undefined) {
     const philipsPETPrivateGroup: PhilipsPETPrivateGroup = {
-      SUVScaleFactor: dicomMetaData['70531000'],
-      ActivityConcentrationScaleFactor: dicomMetaData['70531009'],
+      SUVScaleFactor: suvScaleFactor,
+      ActivityConcentrationScaleFactor: activityConcentrationScaleFactor,
     };
     instanceMetadata.PhilipsPETPrivateGroup = philipsPETPrivateGroup;
   }
 
-  if (dicomMetaData['0009100d'] && dicomMetaData['0009100d'] !== undefined) {
-    instanceMetadata.GEPrivatePostInjectionDateTime = dicomMetaData['0009100d'];
+  const gePostInjectionDateTime = readGEPostInjectionDateTime(dicomMetaData);
+  if (gePostInjectionDateTime !== undefined) {
+    instanceMetadata.GEPrivatePostInjectionDateTime = gePostInjectionDateTime;
   }
 
-  if (dicomMetaData.FrameReferenceTime && dicomMetaData.FrameReferenceTime !== undefined) {
-    instanceMetadata.FrameReferenceTime = dicomMetaData.FrameReferenceTime;
+  const frameReferenceTime = coerceNumber(dicomMetaData.FrameReferenceTime);
+  if (frameReferenceTime !== undefined) {
+    instanceMetadata.FrameReferenceTime = frameReferenceTime;
   }
 
-  if (dicomMetaData.ActualFrameDuration && dicomMetaData.ActualFrameDuration !== undefined) {
-    instanceMetadata.ActualFrameDuration = dicomMetaData.ActualFrameDuration;
+  const actualFrameDuration = coerceNumber(dicomMetaData.ActualFrameDuration);
+  if (actualFrameDuration !== undefined) {
+    instanceMetadata.ActualFrameDuration = actualFrameDuration;
   }
 
-  if (dicomMetaData.PatientSex && dicomMetaData.PatientSex !== undefined) {
+  if (dicomMetaData.PatientSex !== undefined) {
     instanceMetadata.PatientSex = dicomMetaData.PatientSex;
   }
 
-  if (dicomMetaData.PatientSize && dicomMetaData.PatientSize !== undefined) {
-    instanceMetadata.PatientSize = dicomMetaData.PatientSize;
+  const patientSize = coerceNumber(dicomMetaData.PatientSize);
+  if (patientSize !== undefined) {
+    instanceMetadata.PatientSize = patientSize;
   }
 
   return instanceMetadata;
 }
 
-function convertInterfaceTimeToString(time): string {
-  const hours = `${time.hours || '00'}`.padStart(2, '0');
-  const minutes = `${time.minutes || '00'}`.padStart(2, '0');
-  const seconds = `${time.seconds || '00'}`.padStart(2, '0');
-
-  const fractionalSeconds = `${time.fractionalSeconds || '000000'}`.padEnd(6, '0');
-
-  const timeString = `${hours}${minutes}${seconds}.${fractionalSeconds}`;
-  return timeString;
-}
-
-function convertInterfaceDateToString(date): string {
-  const month = `${date.month}`.padStart(2, '0');
-  const day = `${date.day}`.padStart(2, '0');
-  const dateString = `${date.year}${month}${day}`;
-  return dateString;
-}
-
 export { getPTImageIdInstanceMetadata };
+
+/**
+ * Reads a factor of the Philips PET private group (7053,xxEE), creator
+ * `Philips PET Private Group`: element 0x00 is the SUV Scale Factor, and 0x09
+ * the Activity Concentration Scale Factor. `getPrivateTagValue` reads the dcmjs
+ * 1.0 block, which survives the copy of a multi-frame instance
+ * (`combineFrameInstance`), and the hex-key form. dcmjs 1.0 gives the value as a
+ * list. `utils.resolveBulkDataTags` resolves a bulk data value during
+ * ingestion; a value that is still an object gives `undefined`.
+ */
+function readPhilipsFactor(instance: object, element: number): number | undefined {
+  return coerceNumber(
+    asArrayFirst(getPrivateTagValue(instance, 0x7053, 'Philips PET Private Group', element))
+  );
+}
+
+/**
+ * Reads the GE post-injection date time (0009,xx0D), creator `GEMS_PETD_01`,
+ * in any private block. An Implicit VR file gives the value as bytes
+ * (`[ArrayBuffer]`), which this reads as Latin-1 text; a DICOMweb server can
+ * give `{ BulkDataURI }`, which gives `undefined`. Returns the trimmed DT string
+ * only when calculate-suv can parse it: YYYYMMDDHH[MM[SS[.F{1,6}]]], with no UTC
+ * offset, because the calculate-suv `parseTM` does not read an offset. Otherwise
+ * `undefined`, so calculate-suv falls back to the acquisition time.
+ */
+function readGEPostInjectionDateTime(instance: object): string | undefined {
+  const raw = asArrayFirst(getPrivateTagValue(instance, 0x0009, 'GEMS_PETD_01', 0x0d));
+  const value =
+    // A tag check, because `instanceof ArrayBuffer` fails for a buffer of another realm.
+    ArrayBuffer.isView(raw) || Object.prototype.toString.call(raw) === '[object ArrayBuffer]'
+      ? new TextDecoder('latin1').decode(raw as ArrayBuffer).replace(/\0/g, '')
+      : raw;
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const dateTime = value.trim();
+  return /^\d{10}(\d{2}(\d{2}(\.\d{1,6})?)?)?$/.test(dateTime) ? dateTime : undefined;
+}
+
+/**
+ * Coerces a naturalized DICOM value into a finite number, or returns undefined.
+ *
+ * Delegates to OHIF's `utils.toNumber` and then requires a finite scalar, so an
+ * object value - such as an unresolved bulkdata reference `{ BulkDataURI }` or
+ * an array - becomes undefined. This is the final backstop ensuring such a value
+ * can never reach calculate-suv (which treats it as truthy and silently corrupts
+ * the SUV factors). Bulkdata is meant to be resolved upstream during ingestion
+ * (see utils.resolveBulkDataTags); this guard catches anything that slips
+ * through.
+ */
+function coerceNumber(value: unknown): number | undefined {
+  const n = utils.toNumber(value);
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Returns the first item of a DICOM sequence, tolerating either the dcmjs
+ * naturalized array shape or an already-flattened single-object shape.
+ */
+function firstSequenceItem<T = Record<string, unknown>>(seq: unknown): T | undefined {
+  if (seq == null || typeof seq !== 'object') {
+    return undefined;
+  }
+  return (Array.isArray(seq) ? seq[0] : seq) as T;
+}

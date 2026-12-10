@@ -13,6 +13,7 @@ import {
 } from '@ohif/ui-next';
 
 import DicomTagTable from './DicomTagTable';
+import getDatasetEntries from './getDatasetEntries';
 import './DicomTagBrowser.css';
 
 export type Row = {
@@ -45,7 +46,6 @@ const DicomTagBrowser = ({
   const [selectedDisplaySetInstanceUID, setSelectedDisplaySetInstanceUID] =
     useState(displaySetInstanceUID);
   const [instanceNumber, setInstanceNumber] = useState(1);
-  const [shouldShowInstanceList, setShouldShowInstanceList] = useState(false);
   const [filterValue, setFilterValue] = useState('');
 
   const onSelectChange = value => {
@@ -92,11 +92,16 @@ const DicomTagBrowser = ({
     [activeDisplaySet, instanceNumber]
   );
 
+  // Derived, not state: it is a pure function of the active display set, and
+  // computing it inside the rows memo meant the JSX below read the previous
+  // render's value.
+  const shouldShowInstanceList =
+    activeDisplaySet instanceof ImageSet && activeDisplaySet.images.length > 1;
+
   const rows = useMemo(() => {
     const isImageStack = activeDisplaySet instanceof ImageSet;
     const metadata = getMetadata(isImageStack);
 
-    setShouldShowInstanceList(isImageStack && activeDisplaySet.images.length > 1);
     const tags = getSortedTags(metadata);
     const rows = getFormattedRowsFromTags({ tags, metadata });
     return rows;
@@ -165,8 +170,11 @@ const DicomTagBrowser = ({
           </div>
           {shouldShowInstanceList && (
             <div className="mx-auto mt-0.5 flex w-1/4 flex-col">
-              <span className="text-muted-foreground flex h-6 items-center pb-2 text-base">
-                Instance Number ({instanceNumber} of {activeDisplaySet?.images?.length})
+              <span className="text-muted-foreground flex h-6 min-w-0 items-center whitespace-nowrap pb-2 text-base">
+                <span className="truncate">Instance Number</span>
+                <span className="shrink-0">
+                  &nbsp;({instanceNumber} of {activeDisplaySet?.images?.length})
+                </span>
               </span>
               <Slider
                 value={[instanceNumber]}
@@ -315,26 +323,24 @@ function getSortedTags(metadata) {
   return tagList;
 }
 
-function getRows(metadata, depth = 0) {
+export function getRows(metadata, depth = 0) {
   // Tag, Type, Value, Keyword
 
   if (!metadata) {
     return [];
   }
 
-  const keywords = Object.keys(metadata);
+  const entries = getDatasetEntries(metadata);
 
   const rows = [];
-  for (let i = 0; i < keywords.length; i++) {
-    let keyword = keywords[i];
+  for (const entry of entries) {
+    let [keyword, value] = entry as [string, any];
 
     if (keyword === '_vrMap') {
       continue;
     }
 
     const tagInfo = nameMap[keyword];
-
-    let value = metadata[keyword];
 
     if (tagInfo && tagInfo.vr === 'SQ') {
       const sequenceAsArray = toArray(value);
@@ -368,9 +374,11 @@ function getRows(metadata, depth = 0) {
       continue;
     }
 
-    if (Array.isArray(value)) {
-      if (value.length > 0 && typeof value[0] != 'object') {
+    if (Array.isArray(value) && value.length > 0) {
+      if (typeof value[0] != 'object') {
         value = value.join('\\');
+      } else if (value[0]?.Alphabetic !== undefined) {
+        value = value.map(name => name?.Alphabetic ?? '').join('\\');
       }
     }
 
@@ -379,7 +387,8 @@ function getRows(metadata, depth = 0) {
     }
 
     if (typeof value !== 'string') {
-      if (value === null) {
+      // dcmjs 1.x gives an empty VM 1-n element as [].
+      if (value === null || (Array.isArray(value) && !value.length)) {
         value = ' ';
       } else {
         if (typeof value === 'object') {

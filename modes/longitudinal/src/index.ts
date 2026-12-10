@@ -1,12 +1,10 @@
 import i18n from 'i18next';
 import { id } from './id';
+import setUpAutoTabSwitchHandler from '../../segmentation/src/utils/setUpAutoTabSwitchHandler';
 import {
-  enableSegmentationTools,
-  segmentationSections,
-  withSegmentationButtons,
-} from './segmentationIntegration';
-import { initToolGroups, toolbarButtons, cornerstone,
+  initToolGroups,
   ohif,
+  cornerstone,
   dicomsr,
   dicomvideo,
   basicLayout,
@@ -14,7 +12,8 @@ import { initToolGroups, toolbarButtons, cornerstone,
   extensionDependencies as basicDependencies,
   mode as basicMode,
   modeInstance as basicModeInstance,
- } from '@ohif/mode-basic';
+  onModeEnter as basicOnModeEnter,
+} from '@ohif/mode-basic';
 
 export const tracked = {
   measurements: '@ohif/extension-measurement-tracking.panelModule.trackedMeasurements',
@@ -33,6 +32,9 @@ export const longitudinalInstance = {
   id: ohif.layout,
   props: {
     ...basicLayout.props,
+    // Literal panel lists; the mode route seeds them into the standard
+    // `leftPanels` / `rightPanels` customizations so `mode` phase
+    // blocks and global customizations can modify them.
     leftPanels: [tracked.thumbnailList],
     rightPanelClosed: false,
     rightPanels: [
@@ -47,56 +49,78 @@ export const longitudinalInstance = {
         displaySetsToDisplay: basicLayout.props.viewports[0].displaySetsToDisplay,
       },
       ...basicLayout.props.viewports,
-      ],
-    }
-  };
+    ],
+  },
+};
 
-
-export const longitudinalRoute =
-    {
-      ...basicRoute,
-      path: 'longitudinal',
-        /*init: ({ servicesManager, extensionManager }) => {
+export const longitudinalRoute = {
+  ...basicRoute,
+  path: 'longitudinal',
+  /*init: ({ servicesManager, extensionManager }) => {
           //defaultViewerRouteInit
         },*/
-      layoutInstance: longitudinalInstance,
-    };
+  layoutInstance: longitudinalInstance,
+};
+
+export function onModeEnter(ctx: withAppTypes) {
+  basicOnModeEnter.call(this, ctx);
+
+  const { segmentationService, viewportGridService, panelService } = ctx.servicesManager.services;
+
+  const { unsubscribeAutoTabSwitchEvents } = setUpAutoTabSwitchHandler({
+    segmentationService,
+    viewportGridService,
+    panelService,
+  });
+
+  this._unsubscriptions.push(...unsubscribeAutoTabSwitchEvents);
+}
 
 export const modeInstance = {
-    ...basicModeInstance,
-    // TODO: We're using this as a route segment
-    // We should not be.
-    id,
-    routeName: 'viewer',
-    displayName: i18n.t('Modes:Basic Viewer'),
-    routes: [
-      longitudinalRoute
+  ...basicModeInstance,
+  // TODO: We're using this as a route segment
+  // We should not be.
+  id,
+  routeName: 'viewer',
+  displayName: i18n.t('Modes:Basic Viewer'),
+  routes: [longitudinalRoute],
+  extensions: extensionDependencies,
+  toolbarButtons: [
+    ...basicModeInstance.toolbarButtons,
+    { $reference: 'cornerstone.segmentationToolbarButtons' },
+  ],
+  toolbarSections: [
+    ...basicModeInstance.toolbarSections,
+    { $reference: 'cornerstone.segmentationToolbarSections' },
+  ],
+  toolGroupAdditions: {
+    ...basicModeInstance.toolGroupAdditions,
+    default: [
+      ...basicModeInstance.toolGroupAdditions.default,
+      { $reference: 'cornerstone.segmentationTools' },
     ],
-    extensions: extensionDependencies,
-    enableSegmentationEdit: true,
-    toolbarButtons: withSegmentationButtons(toolbarButtons),
-    toolbarSections: {
-      ...basicModeInstance.toolbarSections,
-      ...segmentationSections,
-    },
-    _segmentationSubscriptions: [] as Array<() => void>,
-    onModeEnter(context) {
-      basicModeInstance.onModeEnter.call(this, context);
-      this._segmentationSubscriptions = enableSegmentationTools(context);
-    },
-    onModeExit(context) {
-      this._segmentationSubscriptions.forEach(unsubscribe => unsubscribe());
-      this._segmentationSubscriptions = [];
-      basicModeInstance.onModeExit.call(this, context);
-    },
-  };
+    mpr: [
+      ...basicModeInstance.toolGroupAdditions.mpr,
+      { $reference: 'cornerstone.segmentationTools' },
+    ],
+  },
+  modeCustomizations: 'longitudinalModeCustomizations',
+  onModeEnter,
+};
+
+export const customizations = {
+  longitudinalModeCustomizations: {
+    'panelSegmentation.disableEditing': false,
+  },
+};
 
 const mode = {
   ...basicMode,
   id,
   modeInstance,
   extensionDependencies,
+  customizations,
 };
 
 export default mode;
-export { initToolGroups, toolbarButtons };
+export { initToolGroups };

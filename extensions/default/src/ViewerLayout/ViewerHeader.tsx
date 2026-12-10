@@ -7,6 +7,7 @@ import { useSystem } from '@ohif/core';
 import { Toolbar } from '../Toolbar/Toolbar';
 import HeaderPatientInfo from './HeaderPatientInfo';
 import { PatientInfoVisibility } from './HeaderPatientInfo/HeaderPatientInfo';
+import HeaderUndoRedo from './HeaderUndoRedo';
 import { preserveQueryParameters } from '@ohif/app';
 import { Types } from '@ohif/core';
 import { useDental, ToothIcon } from './dental/DentalContext';
@@ -50,7 +51,7 @@ function ViewerHeader({
     if (dataSourceIdx !== -1 && existingDataSource) {
       searchQuery.append('datasources', pathname.substring(dataSourceIdx + 1));
     }
-    preserveQueryParameters(searchQuery);
+    preserveQueryParameters(searchQuery, customizationService);
 
     navigate({
       pathname: '/',
@@ -65,9 +66,19 @@ function ViewerHeader({
     'ohif.aboutModal'
   ) as Types.MenuComponentCustomization;
 
+  const AppearanceModal = customizationService.getCustomization(
+    'ohif.appearanceModal'
+  ) as Types.MenuComponentCustomization;
+
   const UserPreferencesModal = customizationService.getCustomization(
     'ohif.userPreferencesModal'
   ) as Types.MenuComponentCustomization;
+
+  // Whatever fills the right side of the menu bar, in order: undo/redo then
+  // patient info by default. Each item is rendered as a component, so it can
+  // bring its own hooks, and reordering the list reorders the header.
+  const rightSideItems =
+    customizationService.getCustomization('ohif.headerRightSide')?.items ?? [];
 
   const menuOptions = [
     {
@@ -93,6 +104,19 @@ function ViewerHeader({
     },
   ];
 
+  if (AppearanceModal) {
+    menuOptions.splice(1, 0, {
+      title: AppearanceModal.menuTitle ?? t('Header:Appearance'),
+      icon: 'ColorChange',
+      onClick: () =>
+        show({
+          content: AppearanceModal,
+          title: AppearanceModal.title ?? t('AppearanceModal:Appearance'),
+          containerClassName: AppearanceModal.containerClassName ?? 'max-w-md',
+        }),
+    });
+  }
+
   if (appConfig.oidc) {
     menuOptions.push({
       title: t('Header:Logout'),
@@ -112,14 +136,17 @@ function ViewerHeader({
       WhiteLabeling={appConfig.whiteLabeling}
       toolbarStartX={toolbarStartX}
       Secondary={<Toolbar buttonSection="secondary" />}
-      PatientInfo={
+      RightSide={[
         appConfig.showPatientInfo !== PatientInfoVisibility.DISABLED && (
-          <HeaderPatientInfo
-            servicesManager={servicesManager}
-            appConfig={appConfig}
-          />
-        )
-      }
+          <HeaderPatientInfo key="patient-info" />
+        ),
+        ...rightSideItems
+          .filter(Item => Item !== HeaderUndoRedo && Item !== HeaderPatientInfo)
+          .map((Item, index) => (
+            // The list is static per configuration, so the index is a stable key.
+            <Item key={index} />
+          )),
+      ].filter(Boolean)}
       UndoRedo={
         <div className="text-primary flex items-center">
           {dental && <button

@@ -1,6 +1,7 @@
 import OHIF from '@ohif/core';
 import * as cs from '@cornerstonejs/core';
 import * as csTools from '@cornerstonejs/tools';
+import { asArray } from '@cornerstonejs/utils';
 import { classes } from '@ohif/core';
 import i18n from '@ohif/i18n';
 import getThresholdValues from './utils/getThresholdValue';
@@ -10,6 +11,7 @@ import dicomRTAnnotationExport from './utils/dicomRTAnnotationExport/RTStructure
 
 import { Enums } from '@cornerstonejs/tools';
 import { utils } from '@ohif/core';
+import { getViewportFocalPoint } from '@ohif/extension-cornerstone';
 
 const { SegmentationRepresentations } = Enums;
 const { formatPN } = utils;
@@ -90,20 +92,18 @@ const commandsModule = ({ servicesManager, commandsManager, extensionManager }: 
         return;
       }
 
+      // One item object, or a plain object (no [0]) after an SUV panel edit
+      const radiopharmaceuticalInfo = asArray(instance.RadiopharmaceuticalInformationSequence)[0];
       const metadata = {
         SeriesTime: instance.SeriesTime,
         Modality: instance.Modality,
         PatientSex: instance.PatientSex,
         PatientWeight: instance.PatientWeight,
         RadiopharmaceuticalInformationSequence: {
-          RadionuclideTotalDose:
-            instance.RadiopharmaceuticalInformationSequence[0].RadionuclideTotalDose,
-          RadionuclideHalfLife:
-            instance.RadiopharmaceuticalInformationSequence[0].RadionuclideHalfLife,
-          RadiopharmaceuticalStartTime:
-            instance.RadiopharmaceuticalInformationSequence[0].RadiopharmaceuticalStartTime,
-          RadiopharmaceuticalStartDateTime:
-            instance.RadiopharmaceuticalInformationSequence[0].RadiopharmaceuticalStartDateTime,
+          RadionuclideTotalDose: radiopharmaceuticalInfo.RadionuclideTotalDose,
+          RadionuclideHalfLife: radiopharmaceuticalInfo.RadionuclideHalfLife,
+          RadiopharmaceuticalStartTime: radiopharmaceuticalInfo.RadiopharmaceuticalStartTime,
+          RadiopharmaceuticalStartDateTime: radiopharmaceuticalInfo.RadiopharmaceuticalStartDateTime,
         },
       };
 
@@ -145,6 +145,7 @@ const commandsModule = ({ servicesManager, commandsManager, extensionManager }: 
 
       const segmentationId = await segmentationService.createLabelmapForDisplaySet(displaySet, {
         label: `Segmentation ${currentSegmentations.length + 1}`,
+        labelIsGenerated: true,
         segments: { 1: { label: `${i18n.t('Segment')} 1`, active: true } },
       });
 
@@ -261,7 +262,15 @@ const commandsModule = ({ servicesManager, commandsManager, extensionManager }: 
 
     setStartSliceForROIThresholdTool: () => {
       const { viewport } = _getActiveViewportsEnabledElement();
-      const { focalPoint } = viewport.getCamera();
+      // Native ("next") viewports have no getCamera; the slice-center focal point
+      // comes from the view reference. Bridged so both lanes work.
+      const focalPoint = getViewportFocalPoint(viewport);
+
+      // Native viewports may not resolve a focal point; writing undefined into the
+      // annotation would invalidate its ROI-threshold coordinates.
+      if (!focalPoint) {
+        return;
+      }
 
       const selectedAnnotationUIDs = _getAnnotationsSelectedByToolNames(
         ROI_THRESHOLD_MANUAL_TOOL_IDS
@@ -289,8 +298,11 @@ const commandsModule = ({ servicesManager, commandsManager, extensionManager }: 
 
       const annotation = csTools.annotation.state.getAnnotation(annotationUID);
 
-      // get the current focal point
-      const focalPointToEnd = viewport.getCamera().focalPoint;
+      // get the current focal point (bridged: native viewports use the view reference)
+      const focalPointToEnd = getViewportFocalPoint(viewport);
+      if (!focalPointToEnd) {
+        return;
+      }
       annotation.data.endCoordinate = focalPointToEnd;
 
       // IMPORTANT: invalidate the toolData for the cached stat to get updated
@@ -362,9 +374,7 @@ const commandsModule = ({ servicesManager, commandsManager, extensionManager }: 
         }
 
         const referencedVolume =
-          csTools.utilities.segmentation.getReferenceVolumeForSegmentationVolume(
-            labelmapVolume.volumeId
-          );
+          csTools.utilities.segmentation.getReferenceVolumeForSegmentation(segmentationId);
 
         if (!referencedVolume) {
           report[id] = segReport;
