@@ -114,6 +114,13 @@ window.config = {
         // origen en lugar de pedirlas directamente al PACS.
         bulkDataURI: {
           enabled: true,
+          // El PACS también devuelve la ruta nativa de dcm4chee (a veces con http://),
+          // que en esta página HTTPS se bloquea como mixed content. Se reescribe al proxy.
+          transform: uri =>
+            uri.replace(
+              /^https?:\/\/[^/]+\/dcm4chee-arc\/aets\/VIEWMED\/rs\//,
+              '/pacs/aets/VIEWMED/rs/'
+            ),
           startsWith: 'https://pacs.viewmed-services.com/pacs/',
           prefixWith: '/pacs/',
         },
