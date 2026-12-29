@@ -1,4 +1,4 @@
-modules = ["web", "bash", "nodejs-20", "python-base-3.13"]
+modules = ["web", "bash", "python-base-3.13", "nodejs-24"]
 
 [nix]
 channel = "stable-25_05"
