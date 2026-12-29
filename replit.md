@@ -25,7 +25,7 @@ Para ejecutar localmente con Docker, `docker compose up --build` inicia ambos
 servicios. El contenedor del visor reenvía `/pacs` al contenedor del proxy.
 El volumen `nginx-cache` conserva la caché entre reinicios de Docker; en Replit,
 la caché se guarda en `.cache/nginx/` (sin garantía de persistencia al recrear
-el entorno). Se necesitan Node.js 20, Yarn y Nginx.
+el entorno). Se necesitan Node.js 24, pnpm 12 y Nginx. Para instalar las dependencias en Replit, ejecuta `bash .scripts/post-merge.sh`.
 
 `curl http://127.0.0.1:8080/health` confirma solo que el proxy está activo.
 `curl -i 'http://127.0.0.1:5000/pacs/aets/VIEWMED/rs/studies?limit=1'`

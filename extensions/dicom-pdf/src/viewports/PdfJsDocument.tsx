@@ -210,7 +210,7 @@ function PdfJsDocument({ url, onError }: PdfJsDocumentProps) {
   return (
     <div className="flex h-full w-full flex-col">
       <div
-        className="border-input flex shrink-0 items-center gap-2 border-b px-2 py-1 text-sm"
+        className="border-input flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap border-b px-2 py-1 text-sm"
         // Prevent viewer shortcuts from receiving toolbar clicks.
         onMouseDown={event => event.stopPropagation()}
       >
